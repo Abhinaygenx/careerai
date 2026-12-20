@@ -7,7 +7,7 @@ import { useTheme } from '../../context/ThemeContext';
 import {
     BarChart3, FileText, Mail, Mic2, Zap,
     LayoutDashboard, User, LogOut,
-    Moon, Sun,
+    Moon, Sun, X,
     CalendarDays, Sparkles, GraduationCap, BookOpen
 } from 'lucide-react';
 import styles from './Header.module.css';
@@ -21,6 +21,20 @@ export default function Header() {
     useEffect(() => {
         setMounted(true);
     }, []);
+
+    useEffect(() => {
+        if (!mobileMenuOpen) return;
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setMobileMenuOpen(false);
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.body.style.overflow = prevOverflow;
+            window.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [mobileMenuOpen]);
 
     const handleLogout = async () => {
         try {
@@ -153,7 +167,8 @@ export default function Header() {
                     <button
                         className={styles.mobileMenuBtn}
                         onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                        aria-label="Toggle menu"
+                        aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+                        aria-expanded={mobileMenuOpen}
                     >
                         <span className={`${styles.hamburger} ${mobileMenuOpen ? styles.active : ''}`}></span>
                     </button>
@@ -162,10 +177,28 @@ export default function Header() {
 
             {/* ─────────────────────────────────────────────────────────────
                 Mobile Menu — rendered OUTSIDE <header> so position:fixed
-                covers the full viewport (header has height:72px which
+                covers the full viewport (header has height:62px which
                 would clip any children using overflow:hidden)
             ───────────────────────────────────────────────────────────── */}
-            <div className={`${styles.mobileMenu} ${mobileMenuOpen ? styles.open : ''}`}>
+            <div
+                className={`${styles.mobileMenu} ${mobileMenuOpen ? styles.open : ''}`}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Mobile navigation menu"
+            >
+                <div className={styles.mobileMenuHeader}>
+                    <Link href="/" className={styles.logo} onClick={closeMobileMenu}>
+                        <span className={styles.logoText}>careerstart<span className={styles.logoAi}>.in</span></span>
+                    </Link>
+                    <button
+                        type="button"
+                        className={styles.mobileCloseBtn}
+                        onClick={closeMobileMenu}
+                        aria-label="Close menu"
+                    >
+                        <X size={20} strokeWidth={2} />
+                    </button>
+                </div>
                 <div className={styles.mobileMenuInner}>
                     <nav className={styles.mobileNav}>
                         <Link href="/ats-checker" className={styles.mobileNavLink} onClick={closeMobileMenu}>

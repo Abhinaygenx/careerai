@@ -7,7 +7,7 @@ import { useTheme } from '../../context/ThemeContext';
 import {
     BarChart3, FileText, Mail, Mic2, Zap,
     LayoutDashboard, User, LogOut,
-    Moon, Sun, X,
+    Moon, Sun, X, ArrowLeft,
     CalendarDays, Sparkles, GraduationCap, BookOpen
 } from 'lucide-react';
 import styles from './Header.module.css';
@@ -187,9 +187,15 @@ export default function Header() {
                 aria-label="Mobile navigation menu"
             >
                 <div className={styles.mobileMenuHeader}>
-                    <Link href="/" className={styles.logo} onClick={closeMobileMenu}>
-                        <span className={styles.logoText}>careerstart<span className={styles.logoAi}>.in</span></span>
-                    </Link>
+                    <button
+                        type="button"
+                        className={styles.mobileBackBtn}
+                        onClick={closeMobileMenu}
+                        aria-label="Go back"
+                    >
+                        <ArrowLeft size={17} strokeWidth={2} />
+                        <span>Go back</span>
+                    </button>
                     <button
                         type="button"
                         className={styles.mobileCloseBtn}

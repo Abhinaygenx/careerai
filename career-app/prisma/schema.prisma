@@ -61,3 +61,25 @@ model ActionItem {
   done      Boolean  @default(false)
   meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
 }
+
+model MockInterview {
+  id              String    @id @default(cuid())
+  userId          String
+  role            String
+  company         String?
+  companyType     String?   // FAANG|STARTUP|MNC|IT_SERVICES|PSU|CUSTOM
+  experienceLevel String    // FRESHER|JUNIOR|MID|SENIOR|STAFF
+  interviewType   String    // TECHNICAL|HR|SYSTEM_DESIGN|MIXED|CAMPUS
+  durationMinutes Int       @default(30)
+  status          String    @default("PRE") // PRE|ACTIVE|COMPLETED|ABANDONED
+  githubUrl       String?
+  resumeSummary   String?
+  systemPrompt    String?
+  transcript      Json?
+  scoreCard       Json?
+  practiceQuestions Json?
+  durationSeconds Int?
+  createdAt       DateTime  @default(now())
+  startedAt       DateTime?
+  completedAt     DateTime?
+}

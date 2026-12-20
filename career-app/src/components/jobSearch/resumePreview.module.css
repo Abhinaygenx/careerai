@@ -1,0 +1,621 @@
+/* Modern 2026 Document Viewer Studio */
+.studio {
+  background:
+    radial-gradient(600px 300px at 50% 0%, rgba(99, 102, 241, 0.12), transparent 70%),
+    radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.18) 1px, transparent 0),
+    #eef1f6;
+  background-size: auto, 20px 20px, auto;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 18px;
+  padding: 14px 16px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+:global([data-theme="dark"]) .studio {
+  background:
+    radial-gradient(600px 300px at 50% 0%, rgba(99, 102, 241, 0.18), transparent 70%),
+    radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.1) 1px, transparent 0),
+    #0b0d13;
+  background-size: auto, 20px 20px, auto;
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Floating glass toolbar */
+.toolbar {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 8px 10px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+}
+
+:global([data-theme="dark"]) .toolbar {
+  background: rgba(22, 25, 34, 0.82);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+}
+
+.toolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.windowDots {
+  display: inline-flex;
+  gap: 5px;
+  padding-left: 2px;
+}
+
+.dotRed,
+.dotYellow,
+.dotGreen {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.dotRed { background: #ff5f57; }
+.dotYellow { background: #febc2e; }
+.dotGreen { background: #28c840; }
+
+.templatePills {
+  display: inline-flex;
+  background: rgba(15, 23, 42, 0.05);
+  border-radius: 9px;
+  padding: 3px;
+  gap: 2px;
+}
+
+:global([data-theme="dark"]) .templatePills {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.templateBtn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.templateBtn:hover {
+  color: var(--text-primary);
+}
+
+.templateBtnActive {
+  background: #0f0f0f;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+}
+
+:global([data-theme="dark"]) .templateBtnActive {
+  background: #c4f82a;
+  color: #0f0f0f;
+  box-shadow: 0 4px 12px rgba(196, 248, 42, 0.24);
+}
+
+.zoomBar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: rgba(15, 23, 42, 0.05);
+  border-radius: 9px;
+  padding: 2px 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+:global([data-theme="dark"]) .zoomBar {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.zoomBtn {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.zoomBtn:hover {
+  background: rgba(196, 248, 42, 0.22);
+  color: #0f0f0f;
+}
+
+.printBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 9px;
+  border: none;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+}
+
+:global([data-theme="dark"]) .printBtn {
+  background: var(--accent);
+  color: #0f0f0f;
+}
+
+.viewport {
+  width: 100%;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 14px;
+  max-height: 760px;
+}
+
+/* Crisp floating A4 Paper Sheet */
+.sheet {
+  width: 720px;
+  min-height: 980px;
+  background: #ffffff;
+  color: #18181b;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow:
+    0 30px 60px -12px rgba(15, 23, 42, 0.25),
+    0 12px 24px -8px rgba(15, 23, 42, 0.12),
+    0 0 0 1px rgba(15, 23, 42, 0.05);
+  transform-origin: top center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  line-height: 1.44;
+  text-align: left;
+}
+
+/* ── Template 1: Modern Studio (2026 Bento / Linear vibe) ───────────────── */
+.tplModern {
+  font-family: var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  padding: 0 0 40px;
+}
+
+.modernHeader {
+  background:
+    radial-gradient(420px 180px at 85% 0%, rgba(196, 248, 42, 0.2), transparent 65%),
+    linear-gradient(135deg, #0d0d0d 0%, #171717 100%);
+  color: #f8fafc;
+  padding: 32px 42px 26px;
+  position: relative;
+}
+
+.modernHeader::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: #c4f82a;
+}
+
+.modernName {
+  font-family: var(--font-display), var(--font-inter), sans-serif;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  margin: 0;
+  color: #ffffff;
+}
+
+.modernHeadline {
+  font-size: 13px;
+  font-weight: 600;
+  color: #c4f82a;
+  margin: 5px 0 14px;
+}
+
+.modernContact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 10.6px;
+  color: #e2e8f0;
+}
+
+.contactPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.modernBody {
+  padding: 24px 42px 0;
+}
+
+.modernSection {
+  margin-bottom: 20px;
+}
+
+.modernSectionTitle {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #0f0f0f;
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modernSectionTitle::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, #c4f82a 0%, #e5e7eb 100%);
+}
+
+/* Timeline rail for Modern template experience */
+.timelineList {
+  border-left: 2px solid #e5e7eb;
+  margin-left: 5px;
+  padding-left: 16px;
+}
+
+.timelineItem {
+  position: relative;
+  margin-bottom: 14px;
+}
+
+.timelineItem::before {
+  content: '';
+  position: absolute;
+  left: -22px;
+  top: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #0f0f0f;
+  box-shadow: 0 0 0 3px rgba(196, 248, 42, 0.55);
+}
+
+/* ── Template 2: Editorial Executive ────────────────────────────────────── */
+.tplExecutive {
+  font-family: Georgia, 'Times New Roman', serif;
+  padding: 42px 48px;
+  color: #111827;
+  border-top: 6px solid #1e293b;
+}
+
+.execHeader {
+  text-align: center;
+  padding-bottom: 16px;
+  border-bottom: 1.5px solid #111827;
+  margin-bottom: 20px;
+}
+
+.execName {
+  font-size: 29px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.execHeadline {
+  font-size: 12.5px;
+  font-style: italic;
+  color: #4b5563;
+  margin: 5px 0 10px;
+}
+
+.execContact {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  font-size: 10.8px;
+  color: #374151;
+}
+
+.execSectionTitle {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  border-bottom: 1px solid #d1d5db;
+  padding-bottom: 3px;
+  margin: 18px 0 9px;
+  color: #111827;
+}
+
+/* ── Template 3: Minimal Tech (Linear / FAANG ATS) ──────────────────────── */
+.tplMinimal {
+  font-family: var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  padding: 38px 44px;
+  color: #0f172a;
+}
+
+.minHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  border-bottom: 2px solid #0f172a;
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+}
+
+.minName {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+
+.minHeadline {
+  font-size: 12px;
+  font-weight: 600;
+  color: #4b5563;
+  margin: 3px 0 0;
+}
+
+.minContact {
+  text-align: right;
+  font-size: 10.5px;
+  color: #475569;
+  line-height: 1.55;
+}
+
+.minSectionTitle {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #0f172a;
+  margin: 15px 0 7px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+/* Shared sheet typography */
+.summaryText {
+  font-size: 11.4px;
+  color: #334155;
+  margin: 0;
+  line-height: 1.55;
+}
+
+.expItem {
+  margin-bottom: 13px;
+}
+
+.expTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.expRole {
+  font-size: 12.6px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.expCompany {
+  font-size: 11.4px;
+  font-weight: 600;
+  color: #4b5563;
+}
+
+.tplExecutive .expCompany {
+  color: #374151;
+  font-style: italic;
+}
+
+.expDate {
+  font-size: 10.5px;
+  color: #64748b;
+  white-space: nowrap;
+  font-weight: 600;
+  background: #f8fafc;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.tplExecutive .expDate,
+.tplMinimal .expDate {
+  background: transparent;
+  padding: 0;
+}
+
+.bullets {
+  margin: 5px 0 0;
+  padding-left: 16px;
+  font-size: 11px;
+  color: #1e293b;
+}
+
+.bullets li {
+  margin-bottom: 3.5px;
+  line-height: 1.44;
+}
+
+.skillsBento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.skillBox {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 9px 11px;
+}
+
+.tplExecutive .skillBox,
+.tplMinimal .skillBox {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.skillGroupLabel {
+  font-size: 10.4px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.skillGroupItems {
+  font-size: 10.8px;
+  color: #475569;
+  line-height: 1.45;
+}
+
+.tagRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tag {
+  font-size: 9.7px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+}
+
+.projGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.projCard {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 9px 11px;
+}
+
+.tplExecutive .projCard,
+.tplMinimal .projCard {
+  background: transparent;
+  border: none;
+  padding: 0 0 6px;
+}
+
+.eduRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 7px;
+  gap: 10px;
+}
+
+.eduDegree {
+  font-size: 11.8px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.eduInst {
+  font-size: 11px;
+  color: #475569;
+}
+
+.contactSpan {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Cover Letter Sheet */
+.letterSheet {
+  width: 720px;
+  min-height: 920px;
+  background: #ffffff;
+  color: #18181b;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow:
+    0 30px 60px -12px rgba(15, 23, 42, 0.25),
+    0 0 0 1px rgba(15, 23, 42, 0.05);
+  transform-origin: top center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  font-family: var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  padding: 0 0 44px;
+  text-align: left;
+}
+
+.letterAccent {
+  background:
+    radial-gradient(420px 180px at 85% 0%, rgba(196, 248, 42, 0.2), transparent 65%),
+    linear-gradient(135deg, #0d0d0d 0%, #171717 100%);
+  color: #f8fafc;
+  padding: 28px 46px 24px;
+  border-bottom: 3px solid #c4f82a;
+}
+
+.letterBody {
+  padding: 30px 46px 0;
+  font-size: 12.5px;
+  line-height: 1.68;
+  color: #1f2937;
+}
+
+.letterMeta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #64748b;
+  margin-bottom: 18px;
+}
+
+.letterSubject {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f0f0f;
+  padding: 11px 14px;
+  background: #f8f9fa;
+  border-left: 3px solid #c4f82a;
+  border-radius: 0 8px 8px 0;
+  margin-bottom: 22px;
+}
+
+.letterParagraph {
+  margin: 0 0 13px;
+}

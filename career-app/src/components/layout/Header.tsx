@@ -81,6 +81,13 @@ export default function Header() {
                                             <span className={styles.dropdownDesc}>Practice with AI interviewer</span>
                                         </div>
                                     </Link>
+                                    <Link href="/job-search" className={styles.dropdownItem}>
+                                        <span className={styles.dropdownIcon}><Sparkles size={18} strokeWidth={1.75} /></span>
+                                        <div>
+                                            <span className={styles.dropdownTitle}>AI Job Search Suite</span>
+                                            <span className={styles.dropdownDesc}>Evaluate, tailor CV, rank &amp; track jobs</span>
+                                        </div>
+                                    </Link>
                                     <Link href="/auto-apply" className={styles.dropdownItem}>
                                         <span className={styles.dropdownIcon}><Zap size={18} strokeWidth={1.75} /></span>
                                         <div>
@@ -172,6 +179,9 @@ export default function Header() {
                         </Link>
                         <Link href="/mock-interview" className={styles.mobileNavLink} onClick={closeMobileMenu}>
                             <span><Mic2 size={17} strokeWidth={1.75} /></span> AI Mock Interviews
+                        </Link>
+                        <Link href="/job-search" className={styles.mobileNavLink} onClick={closeMobileMenu}>
+                            <span><Sparkles size={17} strokeWidth={1.75} /></span> AI Job Search Suite
                         </Link>
                         <Link href="/auto-apply" className={styles.mobileNavLink} onClick={closeMobileMenu}>
                             <span><Zap size={17} strokeWidth={1.75} /></span> AI Auto Apply

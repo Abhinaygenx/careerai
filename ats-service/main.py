@@ -36,6 +36,12 @@ try:
 except:
     score_resume = None
 
+try:
+    from ocr_service import extract_text_with_paddleocr, is_paddleocr_available
+except:
+    extract_text_with_paddleocr = None
+    is_paddleocr_available = lambda: False
+
 
 
 # ---------------------------------------------------------------------------
@@ -72,7 +78,39 @@ async def health():
         "model": "BAAI/bge-small-en-v1.5",
         "llm": "llama-3-8b-8192 (groq)",
         "vectordb": "chromadb",
+        "paddleocr": bool(is_paddleocr_available()),
     }
+
+
+@app.post("/ocr")
+async def ocr_resume(
+    file: UploadFile = File(..., description="PDF or image resume file (PNG/JPG/WEBP)"),
+):
+    """Extract text from a scanned PDF or image resume using PaddleOCR."""
+    if not extract_text_with_paddleocr or not is_paddleocr_available():
+        raise HTTPException(
+            status_code=503,
+            detail="PaddleOCR is not installed. Run: pip install -r requirements_ocr.txt",
+        )
+
+    filename = file.filename or "resume.png"
+    allowed = (".pdf", ".png", ".jpg", ".jpeg", ".webp")
+    if not filename.lower().endswith(allowed):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file format for OCR. Allowed: {', '.join(allowed)}",
+        )
+
+    try:
+        raw_bytes = await file.read()
+        if len(raw_bytes) < 100:
+            raise ValueError("Uploaded file appears to be empty.")
+        result = extract_text_with_paddleocr(raw_bytes, filename)
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"PaddleOCR error: {e}")
 
 @app.get("/")
 def home():

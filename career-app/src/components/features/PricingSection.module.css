@@ -1,37 +1,33 @@
 .section {
-    padding: 100px 0;
+    padding: 64px 0;
     background: var(--surface);
 }
 
 .container {
-    max-width: 1280px;
+    max-width: 1180px;
     margin: 0 auto;
     padding: 0 24px;
 }
 
 .header {
     text-align: center;
-    margin-bottom: 60px;
+    margin-bottom: 40px;
 }
 
 .title {
-    font-size: 40px;
-    font-weight: 700;
+    font-size: clamp(24px, 3vw, 32px);
+    font-weight: 600;
     color: var(--text-primary);
-    color: var(--text-primary);
-    margin-bottom: 16px;
+    margin-bottom: 10px;
 }
 
 .highlight {
-    color: transparent;
-    background: linear-gradient(135deg, #C4F82A 0%, #9EE01A 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
+    color: var(--text-accent);
     display: inline-block;
 }
 
 .subtitle {
-    font-size: 18px;
+    font-size: 14.5px;
     color: var(--text-secondary);
 }
 
@@ -164,18 +160,18 @@
 }
 
 .priceValue {
-    font-size: 48px;
-    font-weight: 800;
+    font-size: 34px;
+    font-weight: 700;
     color: var(--text-primary);
 }
 
 .pricePeriod {
-    font-size: 16px;
+    font-size: 14px;
     color: var(--text-secondary);
 }
 
 .planDesc {
-    font-size: 14px;
+    font-size: 13px;
     color: var(--text-secondary);
 }
 
@@ -210,8 +206,8 @@
 .cta {
     display: block;
     width: 100%;
-    padding: 14px 24px;
-    font-size: 15px;
+    padding: 11px 20px;
+    font-size: 13.5px;
     font-weight: 600;
     text-align: center;
     text-decoration: none;
@@ -223,23 +219,20 @@
 }
 
 .cta:hover {
-    transform: translateY(-2px);
-    border-color: #C4F82A;
-    color: #C4F82A;
-    box-shadow: 0 4px 18px rgba(196, 248, 42, 0.25);
-    background: rgba(196, 248, 42, 0.08);
+    transform: translateY(-1px);
+    border-color: rgba(196, 248, 42, 0.5);
+    color: var(--text-accent);
+    background: rgba(196, 248, 42, 0.06);
 }
 
 .ctaPopular {
     color: var(--primary);
     background: var(--accent);
     border: none;
-    box-shadow: var(--shadow-button);
 }
 
 .ctaPopular:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(196, 248, 42, 0.5);
+    transform: translateY(-1px);
     color: var(--primary);
     background: var(--accent-hover);
 }

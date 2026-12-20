@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { BarChart3, FileText, Zap, Mic2, Mail } from 'lucide-react';
+import { BarChart3, Search, Zap, Mic2, Mail } from 'lucide-react';
 import styles from './FeaturesSection.module.css';
 
 const mainFeatures = [
@@ -23,19 +23,19 @@ const mainFeatures = [
         highlight: true
     },
     {
-        icon: FileText,
+        icon: Search,
         iconBg: 'green',
         badge: 'CORE',
-        title: 'AI Resume Builder',
-        description: 'Target company-specific resume creation. We analyze thousands of successful resumes to build yours.',
+        title: 'AI Job Search Suite',
+        description: 'End-to-end job search workflow: upload your resume once with OCR, evaluate roles, tailor drafts, and track applications.',
         features: [
-            'Company-specific keywords',
-            'Real success pattern matching',
-            'Live editor & preview',
-            'Export to PDF/DOCX'
+            'OCR resume extraction & role matching',
+            'Integrity gate & fit score evaluation',
+            'Tailored CV, cover letter & ATS check',
+            'Interview prep, skill plan & dashboard'
         ],
-        cta: 'Build Your Resume',
-        href: '/resume-builder',
+        cta: 'Open Job Search Suite',
+        href: '/job-search',
         highlight: false
     }
 ];

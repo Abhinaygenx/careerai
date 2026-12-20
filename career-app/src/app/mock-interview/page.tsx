@@ -1,315 +1,423 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import styles from './page.module.css';
 
-interface Question {
-    id: number;
-    question: string;
-    category: string;
-    difficulty: 'Easy' | 'Medium' | 'Hard';
-    tips: string[];
-    sampleAnswer: string;
+// ── Types ──────────────────────────────────────────────────────────────────────
+interface InterviewConfig {
+  role: string;
+  customRole: string;
+  company: string;
+  companyType: string;
+  experienceLevel: string;
+  interviewType: string;
+  durationMinutes: number;
+  resumeSummary: string;
+  githubUrl: string;
 }
 
-const interviewQuestions: Record<string, Question[]> = {
-    'Software Engineer': [
-        {
-            id: 1,
-            question: 'Tell me about yourself and your experience as a software engineer.',
-            category: 'Behavioral',
-            difficulty: 'Easy',
-            tips: [
-                'Keep it under 2 minutes',
-                'Focus on relevant technical experience',
-                'Mention key projects and technologies'
-            ],
-            sampleAnswer: 'I am a software engineer with 4 years of experience specializing in full-stack development. I have worked extensively with React, Node.js, and cloud technologies. In my previous role at [Company], I led the development of a microservices architecture that reduced system latency by 40%. I am passionate about building scalable solutions and mentoring junior developers.'
-        },
-        {
-            id: 2,
-            question: 'Explain the difference between REST and GraphQL APIs.',
-            category: 'Technical',
-            difficulty: 'Medium',
-            tips: [
-                'Explain core concepts of both',
-                'Discuss pros and cons',
-                'Give real-world use cases'
-            ],
-            sampleAnswer: 'REST is an architectural style that uses standard HTTP methods and returns fixed data structures. GraphQL is a query language that allows clients to request exactly the data they need. REST is simpler and better for caching, while GraphQL reduces over-fetching and is ideal for complex, interconnected data. I typically use REST for simple CRUD operations and GraphQL for complex front-end requirements.'
-        },
-        {
-            id: 3,
-            question: 'How would you design a URL shortener like bit.ly?',
-            category: 'System Design',
-            difficulty: 'Hard',
-            tips: [
-                'Start with requirements clarification',
-                'Discuss scale and constraints',
-                'Cover database design and caching'
-            ],
-            sampleAnswer: 'I would start by clarifying requirements: expected QPS, URL length, analytics needs. For the architecture, I would use a hash function to generate short codes, store mappings in a distributed database like Cassandra for horizontal scaling, use Redis for caching hot URLs, and implement a CDN for global access. For collision handling, I would use a counter-based approach with base62 encoding.'
-        },
-        {
-            id: 4,
-            question: 'Describe a challenging bug you fixed and how you approached it.',
-            category: 'Behavioral',
-            difficulty: 'Medium',
-            tips: [
-                'Use STAR method',
-                'Highlight debugging process',
-                'Show learning outcome'
-            ],
-            sampleAnswer: 'In a production system, we had intermittent failures that were hard to reproduce. I systematically added logging, analyzed patterns, and discovered a race condition in our async queue processing. I implemented proper mutex locks and added comprehensive integration tests. This experience taught me the importance of observability and defensive programming.'
-        },
-        {
-            id: 5,
-            question: 'What is your approach to code reviews?',
-            category: 'Behavioral',
-            difficulty: 'Easy',
-            tips: [
-                'Focus on constructive feedback',
-                'Mention what you look for',
-                'Discuss learning aspect'
-            ],
-            sampleAnswer: 'I view code reviews as collaborative learning opportunities. I focus on code correctness, readability, performance implications, and adherence to team standards. I always provide specific, constructive feedback with suggestions. When reviewing, I also consider edge cases and security implications. I believe in respectful communication and explaining the "why" behind suggestions.'
-        }
-    ],
-    'Product Manager': [
-        {
-            id: 1,
-            question: 'How would you prioritize features for a new product launch?',
-            category: 'Product Sense',
-            difficulty: 'Medium',
-            tips: [
-                'Mention frameworks like RICE or MoSCoW',
-                'Consider business impact and effort',
-                'Discuss stakeholder alignment'
-            ],
-            sampleAnswer: 'I use a combination of the RICE framework (Reach, Impact, Confidence, Effort) and stakeholder input. First, I gather data on user needs through research and analytics. Then I score features based on business impact, technical feasibility, and strategic alignment. I involve engineering for effort estimates and present prioritized roadmap to leadership for buy-in.'
-        },
-        {
-            id: 2,
-            question: 'Tell me about a product you love and how you would improve it.',
-            category: 'Product Sense',
-            difficulty: 'Medium',
-            tips: [
-                'Show analytical thinking',
-                'Consider user segments',
-                'Propose measurable improvements'
-            ],
-            sampleAnswer: 'I love Spotify for its personalization. To improve it, I would add a collaborative playlist feature where friends can vote on songs in real-time, targeting the social listening segment. Success metrics would be DAU for the feature, playlist creation rate, and social shares. This addresses the gap in social music experiences while leveraging Spotify\'s recommendation engine.'
-        }
-    ],
-    'Data Scientist': [
-        {
-            id: 1,
-            question: 'Explain the bias-variance tradeoff.',
-            category: 'Technical',
-            difficulty: 'Medium',
-            tips: [
-                'Define both terms clearly',
-                'Explain the tradeoff',
-                'Give practical examples'
-            ],
-            sampleAnswer: 'Bias is error from oversimplifying assumptions - high bias models underfit. Variance is error from sensitivity to training data - high variance models overfit. The tradeoff means reducing one often increases the other. For example, decision trees have low bias but high variance. We balance this through techniques like regularization, cross-validation, and ensemble methods like Random Forest.'
-        }
-    ]
-};
+// ── Data ───────────────────────────────────────────────────────────────────────
+const ROLES = [
+  { id: 'Software Engineer', icon: '💻', desc: 'Full-stack, Backend, Frontend, Mobile' },
+  { id: 'Data Scientist', icon: '📊', desc: 'ML, Analytics, AI/ML Engineering' },
+  { id: 'Product Manager', icon: '🎯', desc: 'APM, PM, Senior PM, CPO track' },
+  { id: 'DevOps / SRE', icon: '⚙️', desc: 'Cloud, Infrastructure, Platform Engineering' },
+  { id: 'UI/UX Designer', icon: '🎨', desc: 'Product Design, UX Research, Visual Design' },
+  { id: 'Business Analyst', icon: '📋', desc: 'BA, Systems Analyst, Functional Consultant' },
+  { id: 'Marketing', icon: '📣', desc: 'Digital, Brand, Growth, Content' },
+  { id: 'Finance / Analyst', icon: '💰', desc: 'Investment Banking, Equity Research, FP&A' },
+  { id: 'HR / People Ops', icon: '🤝', desc: 'Recruiter, HRBP, L&D, Talent' },
+  { id: 'Custom Role', icon: '✏️', desc: 'Enter any role not listed above' },
+];
 
+const COMPANY_TYPES = [
+  { id: 'FAANG', label: 'FAANG / Big Tech', icon: '🏢', desc: 'Google, Meta, Amazon, Microsoft, Apple', color: '#6366f1' },
+  { id: 'STARTUP', label: 'Startup', icon: '🚀', desc: 'Zomato, CRED, Zepto, Meesho, Razorpay', color: '#10b981' },
+  { id: 'PRODUCT', label: 'Product Company', icon: '📦', desc: 'PhonePe, Flipkart, Ola, Swiggy', color: '#f59e0b' },
+  { id: 'MNC', label: 'MNC / Global', icon: '🌍', desc: 'Oracle, SAP, Accenture, Deloitte', color: '#3b82f6' },
+  { id: 'IT_SERVICES', label: 'IT Services', icon: '🖥️', desc: 'TCS, Infosys, Wipro, HCL, Cognizant', color: '#8b5cf6' },
+  { id: 'PSU', label: 'PSU / Government', icon: '🏛️', desc: 'ISRO, DRDO, BSNL, NTPC, BHEL', color: '#ec4899' },
+];
+
+const EXPERIENCE_LEVELS = [
+  { id: 'FRESHER', label: 'Fresher', years: '0-1 yr', icon: '🌱' },
+  { id: 'JUNIOR', label: 'Junior', years: '1-3 yrs', icon: '🌿' },
+  { id: 'MID', label: 'Mid-Level', years: '3-6 yrs', icon: '🌳' },
+  { id: 'SENIOR', label: 'Senior', years: '6-12 yrs', icon: '🏆' },
+  { id: 'STAFF', label: 'Staff / Principal', years: '12+ yrs', icon: '⭐' },
+];
+
+const INTERVIEW_TYPES = [
+  { id: 'TECHNICAL', label: 'Technical', icon: '💻', desc: 'DSA, coding, concepts, architecture' },
+  { id: 'HR', label: 'HR / Behavioral', icon: '🤝', desc: 'STAR questions, culture fit, career goals' },
+  { id: 'SYSTEM_DESIGN', label: 'System Design', icon: '🏗️', desc: 'Scalability, architecture, databases' },
+  { id: 'MIXED', label: 'Mixed Round', icon: '🎯', desc: 'Combination of technical + behavioral' },
+  { id: 'CAMPUS', label: 'Campus Placement', icon: '🎓', desc: 'Freshers: aptitude + tech + HR' },
+];
+
+const DURATIONS = [15, 30, 45, 60];
+
+// ── Main Component ─────────────────────────────────────────────────────────────
 export default function MockInterviewPage() {
-    const [selectedRole, setSelectedRole] = useState('Software Engineer');
-    const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-    const [userAnswer, setUserAnswer] = useState('');
-    const [showAnswer, setShowAnswer] = useState(false);
-    const [mode, setMode] = useState<'practice' | 'timed'>('practice');
-    const [isRecording, setIsRecording] = useState(false);
+  const router = useRouter();
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [isStarting, setIsStarting] = useState(false);
+  const [config, setConfig] = useState<InterviewConfig>({
+    role: '',
+    customRole: '',
+    company: '',
+    companyType: 'FAANG',
+    experienceLevel: 'JUNIOR',
+    interviewType: 'MIXED',
+    durationMinutes: 30,
+    resumeSummary: '',
+    githubUrl: '',
+  });
 
-    const questions = interviewQuestions[selectedRole] || [];
-    const currentQuestion = questions[currentQuestionIndex];
+  const update = (key: keyof InterviewConfig, value: string | number) =>
+    setConfig((prev) => ({ ...prev, [key]: value }));
 
-    const nextQuestion = () => {
-        setShowAnswer(false);
-        setUserAnswer('');
-        setCurrentQuestionIndex((prev) => (prev + 1) % questions.length);
-    };
+  const finalRole = config.role === 'Custom Role' ? config.customRole : config.role;
 
-    const prevQuestion = () => {
-        setShowAnswer(false);
-        setUserAnswer('');
-        setCurrentQuestionIndex((prev) => (prev - 1 + questions.length) % questions.length);
-    };
+  const handleStartInterview = async () => {
+    if (!finalRole) return;
+    setIsStarting(true);
 
-    return (
-        <>
-            <Header />
-            <main className={styles.main}>
-                <div className={styles.container}>
-                    <div className={styles.hero}>
-                        <span className={styles.badge}>
-                            <span>🎤</span> AI Mock Interview
-                        </span>
-                        <h1 className={styles.title}>
-                            Practice Your <span className={styles.highlight}>Interview Skills</span>
-                        </h1>
-                        <p className={styles.subtitle}>
-                            Prepare with real interview questions from top companies. Get AI-powered feedback.
-                        </p>
-                    </div>
+    try {
+      const res = await fetch('/api/mock-interview/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: 'guest', // TODO: get from auth context
+          role: finalRole,
+          companyType: config.companyType,
+          company: config.company,
+          experienceLevel: config.experienceLevel,
+          interviewType: config.interviewType,
+          durationMinutes: config.durationMinutes,
+          resumeSummary: config.resumeSummary || undefined,
+          githubUrl: config.githubUrl || undefined,
+        }),
+      });
 
-                    {/* Controls */}
-                    <div className={styles.controls}>
-                        <div className={styles.roleSelect}>
-                            <label>Select Role:</label>
-                            <select
-                                value={selectedRole}
-                                onChange={(e) => {
-                                    setSelectedRole(e.target.value);
-                                    setCurrentQuestionIndex(0);
-                                    setShowAnswer(false);
-                                }}
-                                className={styles.select}
-                            >
-                                <option value="Software Engineer">Software Engineer</option>
-                                <option value="Product Manager">Product Manager</option>
-                                <option value="Data Scientist">Data Scientist</option>
-                            </select>
-                        </div>
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to create session');
 
-                        <div className={styles.modeToggle}>
-                            <button
-                                className={`${styles.modeBtn} ${mode === 'practice' ? styles.active : ''}`}
-                                onClick={() => setMode('practice')}
-                            >
-                                📝 Practice Mode
-                            </button>
-                            <button
-                                className={`${styles.modeBtn} ${mode === 'timed' ? styles.active : ''}`}
-                                onClick={() => setMode('timed')}
-                            >
-                                ⏱️ Timed Mode
-                            </button>
-                        </div>
-                    </div>
+      // Navigate to interview room with session data
+      const params = new URLSearchParams({
+        interviewId: data.interviewId,
+        provider: data.provider || 'gemini',
+        greeting: data.greeting || '',
+        ephemeralKey: data.ephemeralKey || '',
+        sessionId: data.sessionId || '',
+        role: finalRole,
+        interviewType: config.interviewType,
+        experienceLevel: config.experienceLevel,
+        durationMinutes: String(config.durationMinutes),
+      });
 
-                    {/* Question Card */}
-                    <div className={styles.questionCard}>
-                        <div className={styles.questionHeader}>
-                            <div className={styles.questionMeta}>
-                                <span className={styles.category}>{currentQuestion?.category}</span>
-                                <span className={`${styles.difficulty} ${styles[currentQuestion?.difficulty.toLowerCase() || 'easy']}`}>
-                                    {currentQuestion?.difficulty}
-                                </span>
-                            </div>
-                            <span className={styles.questionNumber}>
-                                Question {currentQuestionIndex + 1} of {questions.length}
-                            </span>
-                        </div>
+      router.push(`/mock-interview/room?${params.toString()}`);
+    } catch (err: any) {
+      alert(err.message || 'Something went wrong. Please try again.');
+      setIsStarting(false);
+    }
+  };
 
-                        <h2 className={styles.question}>{currentQuestion?.question}</h2>
+  return (
+    <>
+      <Header />
+      <main className={styles.main}>
+        <div className={styles.container}>
+          {/* Hero */}
+          <div className={styles.hero}>
+            <span className={styles.badge}>🎤 AI Mock Interview</span>
+            <h1 className={styles.title}>
+              Practice Like It's <span className={styles.highlight}>Real</span>
+            </h1>
+            <p className={styles.subtitle}>
+              Voice-powered AI interviews tailored to your role, company, and experience — with instant feedback.
+            </p>
 
-                        {/* Tips */}
-                        <div className={styles.tipsSection}>
-                            <h4>💡 Tips</h4>
-                            <ul>
-                                {currentQuestion?.tips.map((tip, index) => (
-                                    <li key={index}>{tip}</li>
-                                ))}
-                            </ul>
-                        </div>
-
-                        {/* Answer Input */}
-                        <div className={styles.answerSection}>
-                            <div className={styles.answerHeader}>
-                                <h4>Your Answer</h4>
-                                <button
-                                    className={`${styles.recordBtn} ${isRecording ? styles.recording : ''}`}
-                                    onClick={() => setIsRecording(!isRecording)}
-                                >
-                                    {isRecording ? '⏹️ Stop Recording' : '🎙️ Record Answer'}
-                                </button>
-                            </div>
-                            <textarea
-                                value={userAnswer}
-                                onChange={(e) => setUserAnswer(e.target.value)}
-                                placeholder="Type your answer here or use voice recording..."
-                                className={styles.answerInput}
-                                rows={6}
-                            />
-
-                            <div className={styles.answerActions}>
-                                <button
-                                    onClick={() => setShowAnswer(true)}
-                                    className={styles.showAnswerBtn}
-                                >
-                                    👀 Show Sample Answer
-                                </button>
-                                <button className={styles.feedbackBtn}>
-                                    ✨ Get AI Feedback
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Sample Answer */}
-                        {showAnswer && (
-                            <div className={styles.sampleAnswer}>
-                                <h4>📌 Sample Answer</h4>
-                                <p>{currentQuestion?.sampleAnswer}</p>
-                            </div>
-                        )}
-
-                        {/* Navigation */}
-                        <div className={styles.navigation}>
-                            <button onClick={prevQuestion} className={styles.navBtn}>
-                                ← Previous
-                            </button>
-                            <div className={styles.progress}>
-                                {questions.map((_, index) => (
-                                    <span
-                                        key={index}
-                                        className={`${styles.dot} ${index === currentQuestionIndex ? styles.activeDot : ''}`}
-                                        onClick={() => {
-                                            setCurrentQuestionIndex(index);
-                                            setShowAnswer(false);
-                                        }}
-                                    />
-                                ))}
-                            </div>
-                            <button onClick={nextQuestion} className={styles.navBtn}>
-                                Next →
-                            </button>
-                        </div>
-                    </div>
-
-                    {/* Stats */}
-                    <div className={styles.statsGrid}>
-                        <div className={styles.statCard}>
-                            <span className={styles.statIcon}>📊</span>
-                            <div>
-                                <span className={styles.statValue}>0</span>
-                                <span className={styles.statLabel}>Questions Practiced</span>
-                            </div>
-                        </div>
-                        <div className={styles.statCard}>
-                            <span className={styles.statIcon}>⏱️</span>
-                            <div>
-                                <span className={styles.statValue}>0 min</span>
-                                <span className={styles.statLabel}>Practice Time</span>
-                            </div>
-                        </div>
-                        <div className={styles.statCard}>
-                            <span className={styles.statIcon}>🎯</span>
-                            <div>
-                                <span className={styles.statValue}>-</span>
-                                <span className={styles.statLabel}>Avg. Score</span>
-                            </div>
-                        </div>
-                    </div>
+            {/* Step indicators */}
+            <div className={styles.stepIndicators}>
+              {(['Role', 'Configure', 'Context', 'Ready'] as const).map((label, i) => (
+                <div key={i} className={`${styles.stepDot} ${step > i + 1 ? styles.stepDone : ''} ${step === i + 1 ? styles.stepActive : ''}`}>
+                  <div className={styles.dotCircle}>
+                    {step > i + 1 ? '✓' : i + 1}
+                  </div>
+                  <span className={styles.dotLabel}>{label}</span>
                 </div>
-            </main>
-            <Footer />
-        </>
-    );
+              ))}
+              <div className={styles.stepLine} />
+            </div>
+          </div>
+
+          {/* ── Step 1: Role Selection ── */}
+          {step === 1 && (
+            <div className={styles.stepContent}>
+              <h2 className={styles.stepTitle}>What role are you interviewing for?</h2>
+              <div className={styles.rolesGrid}>
+                {ROLES.map((role) => (
+                  <button
+                    key={role.id}
+                    className={`${styles.roleCard} ${config.role === role.id ? styles.roleCardActive : ''}`}
+                    onClick={() => update('role', role.id)}
+                  >
+                    <span className={styles.roleIcon}>{role.icon}</span>
+                    <span className={styles.roleName}>{role.id}</span>
+                    <span className={styles.roleDesc}>{role.desc}</span>
+                  </button>
+                ))}
+              </div>
+              {config.role === 'Custom Role' && (
+                <input
+                  className={styles.customRoleInput}
+                  placeholder="e.g. Embedded Systems Engineer, Quantitative Analyst..."
+                  value={config.customRole}
+                  onChange={(e) => update('customRole', e.target.value)}
+                  autoFocus
+                />
+              )}
+              <div className={styles.stepActions}>
+                <button
+                  className={styles.primaryBtn}
+                  disabled={!config.role || (config.role === 'Custom Role' && !config.customRole)}
+                  onClick={() => setStep(2)}
+                >
+                  Continue →
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ── Step 2: Configure Interview ── */}
+          {step === 2 && (
+            <div className={styles.stepContent}>
+              <h2 className={styles.stepTitle}>Configure your interview</h2>
+
+              {/* Company Type */}
+              <div className={styles.section}>
+                <h3 className={styles.sectionLabel}>Target Company Type</h3>
+                <div className={styles.companyGrid}>
+                  {COMPANY_TYPES.map((ct) => (
+                    <button
+                      key={ct.id}
+                      className={`${styles.companyCard} ${config.companyType === ct.id ? styles.companyCardActive : ''}`}
+                      style={{ '--accent': ct.color } as React.CSSProperties}
+                      onClick={() => update('companyType', ct.id)}
+                    >
+                      <span className={styles.companyIcon}>{ct.icon}</span>
+                      <div>
+                        <span className={styles.companyLabel}>{ct.label}</span>
+                        <span className={styles.companyDesc}>{ct.desc}</span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+                <input
+                  className={styles.companyInput}
+                  placeholder="Specific company name (optional) — e.g. Razorpay, Google India"
+                  value={config.company}
+                  onChange={(e) => update('company', e.target.value)}
+                />
+              </div>
+
+              {/* Experience Level */}
+              <div className={styles.section}>
+                <h3 className={styles.sectionLabel}>Your Experience Level</h3>
+                <div className={styles.expGrid}>
+                  {EXPERIENCE_LEVELS.map((el) => (
+                    <button
+                      key={el.id}
+                      className={`${styles.expCard} ${config.experienceLevel === el.id ? styles.expCardActive : ''}`}
+                      onClick={() => update('experienceLevel', el.id)}
+                    >
+                      <span className={styles.expIcon}>{el.icon}</span>
+                      <span className={styles.expLabel}>{el.label}</span>
+                      <span className={styles.expYears}>{el.years}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Interview Type */}
+              <div className={styles.section}>
+                <h3 className={styles.sectionLabel}>Interview Type</h3>
+                <div className={styles.typeGrid}>
+                  {INTERVIEW_TYPES.map((it) => (
+                    <button
+                      key={it.id}
+                      className={`${styles.typeCard} ${config.interviewType === it.id ? styles.typeCardActive : ''}`}
+                      onClick={() => update('interviewType', it.id)}
+                    >
+                      <span className={styles.typeIcon}>{it.icon}</span>
+                      <span className={styles.typeLabel}>{it.label}</span>
+                      <span className={styles.typeDesc}>{it.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Duration */}
+              <div className={styles.section}>
+                <h3 className={styles.sectionLabel}>Duration</h3>
+                <div className={styles.durationRow}>
+                  {DURATIONS.map((d) => (
+                    <button
+                      key={d}
+                      className={`${styles.durationBtn} ${config.durationMinutes === d ? styles.durationBtnActive : ''}`}
+                      onClick={() => update('durationMinutes', d)}
+                    >
+                      {d} min
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className={styles.stepActions}>
+                <button className={styles.secondaryBtn} onClick={() => setStep(1)}>← Back</button>
+                <button className={styles.primaryBtn} onClick={() => setStep(3)}>Continue →</button>
+              </div>
+            </div>
+          )}
+
+          {/* ── Step 3: Context / Resume ── */}
+          {step === 3 && (
+            <div className={styles.stepContent}>
+              <h2 className={styles.stepTitle}>Help the AI know you better</h2>
+              <p className={styles.stepSubtitle}>This step is optional but makes questions 10× more relevant</p>
+
+              <div className={styles.contextCards}>
+                <div className={styles.contextCard}>
+                  <div className={styles.contextCardHeader}>
+                    <span className={styles.contextIcon}>📄</span>
+                    <div>
+                      <h4>Resume Summary</h4>
+                      <p>Paste a brief summary of your experience, skills, and projects</p>
+                    </div>
+                    <span className={styles.optionalBadge}>Optional</span>
+                  </div>
+                  <textarea
+                    className={styles.resumeTextarea}
+                    placeholder="e.g. 3 years experience at Zomato as backend engineer. Built payment reconciliation system handling ₹50Cr/day. Technologies: Go, PostgreSQL, Redis, Kafka. Led team of 4. B.Tech CSE from IIT Delhi..."
+                    value={config.resumeSummary}
+                    onChange={(e) => update('resumeSummary', e.target.value)}
+                    rows={5}
+                  />
+                </div>
+
+                <div className={styles.contextCard}>
+                  <div className={styles.contextCardHeader}>
+                    <span className={styles.contextIcon}>🐙</span>
+                    <div>
+                      <h4>GitHub Profile</h4>
+                      <p>AI will reference your public projects and contributions</p>
+                    </div>
+                    <span className={styles.optionalBadge}>Optional</span>
+                  </div>
+                  <input
+                    className={styles.urlInput}
+                    placeholder="https://github.com/username"
+                    value={config.githubUrl}
+                    onChange={(e) => update('githubUrl', e.target.value)}
+                    type="url"
+                  />
+                </div>
+              </div>
+
+              <div className={styles.stepActions}>
+                <button className={styles.secondaryBtn} onClick={() => setStep(2)}>← Back</button>
+                <button className={styles.primaryBtn} onClick={() => setStep(4)}>Continue →</button>
+              </div>
+            </div>
+          )}
+
+          {/* ── Step 4: Ready Screen ── */}
+          {step === 4 && (
+            <div className={styles.stepContent}>
+              <div className={styles.readyScreen}>
+                <div className={styles.readyOrb}>
+                  <div className={styles.orbRing} />
+                  <div className={styles.orbRing} style={{ animationDelay: '-0.5s' }} />
+                  <div className={styles.orbRing} style={{ animationDelay: '-1s' }} />
+                  <span className={styles.orbIcon}>🎤</span>
+                </div>
+
+                <h2 className={styles.readyTitle}>Your interview is ready</h2>
+
+                <div className={styles.summaryCard}>
+                  <div className={styles.summaryRow}>
+                    <span>Role</span>
+                    <strong>{finalRole}</strong>
+                  </div>
+                  <div className={styles.summaryRow}>
+                    <span>Company Type</span>
+                    <strong>{COMPANY_TYPES.find((c) => c.id === config.companyType)?.label}</strong>
+                  </div>
+                  {config.company && (
+                    <div className={styles.summaryRow}>
+                      <span>Company</span>
+                      <strong>{config.company}</strong>
+                    </div>
+                  )}
+                  <div className={styles.summaryRow}>
+                    <span>Experience</span>
+                    <strong>{EXPERIENCE_LEVELS.find((e) => e.id === config.experienceLevel)?.label}</strong>
+                  </div>
+                  <div className={styles.summaryRow}>
+                    <span>Interview Type</span>
+                    <strong>{INTERVIEW_TYPES.find((t) => t.id === config.interviewType)?.label}</strong>
+                  </div>
+                  <div className={styles.summaryRow}>
+                    <span>Duration</span>
+                    <strong>{config.durationMinutes} minutes</strong>
+                  </div>
+                  {config.resumeSummary && (
+                    <div className={styles.summaryRow}>
+                      <span>Context</span>
+                      <strong>✅ Resume added</strong>
+                    </div>
+                  )}
+                </div>
+
+                <div className={styles.tipsBox}>
+                  <h4>📋 Before you start</h4>
+                  <ul>
+                    <li>Find a quiet room with minimal background noise</li>
+                    <li>Use a headset or headphones for best experience</li>
+                    <li>Allow microphone access when prompted</li>
+                    <li>Speak clearly at a comfortable pace</li>
+                    <li>You can mute yourself if you need to think</li>
+                  </ul>
+                </div>
+
+                <div className={styles.readyActions}>
+                  <button className={styles.secondaryBtn} onClick={() => setStep(3)}>← Edit</button>
+                  <button
+                    className={`${styles.startBtn} ${isStarting ? styles.startBtnLoading : ''}`}
+                    onClick={handleStartInterview}
+                    disabled={isStarting}
+                    id="start-interview-btn"
+                  >
+                    {isStarting ? (
+                      <>
+                        <span className={styles.spinner} />
+                        Setting up your interview...
+                      </>
+                    ) : (
+                      <>🎤 Start Interview</>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </main>
+      <Footer />
+    </>
+  );
 }

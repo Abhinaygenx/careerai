@@ -16,10 +16,10 @@
   --primary: #0F0F0F;
   --primary-light: #1a1a1a;
 
-  /* Accent Colors - Lime Green */
+  /* Accent Colors - Lime Green (toned glow for eye comfort) */
   --accent: #C4F82A;
   --accent-hover: #B8EC1E;
-  --accent-glow: rgba(196, 248, 42, 0.3);
+  --accent-glow: rgba(196, 248, 42, 0.14);
 
   /* Secondary Accents */
   --pink: #FF6B9D;
@@ -79,15 +79,15 @@
 
 [data-theme="dark"] {
   /* Background layers */
-  --background: #0F0F0F;
-  --background-secondary: #161616;
-  --background-tertiary: #1a1a1a;
-  --surface: #161616;
-  --surface-hover: #1e1e1e;
-  --surface-secondary: #1a1a1a;
+  --background: #0C0D0C;
+  --background-secondary: #121312;
+  --background-tertiary: #171917;
+  --surface: #131413;
+  --surface-hover: #1a1c1a;
+  --surface-secondary: #171917;
 
-  /* Text */
-  --text-primary: #F9FAFB;
+  /* Text - slightly softened off-white for reduced eye strain */
+  --text-primary: #ECEEF0;
   --text-secondary: #9CA3AF;
   --text-muted: #6B7280;
   --text-inverse: #0F0F0F;

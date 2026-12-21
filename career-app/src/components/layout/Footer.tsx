@@ -63,6 +63,7 @@ export default function Footer() {
                             <h3 className={styles.columnTitle}>Products</h3>
                             <ul className={styles.columnLinks}>
                                 <li><Link href="/ats-checker">ATS Score Checker</Link></li>
+                                <li><Link href="/job-search">AI Job Search Suite</Link></li>
                                 <li><Link href="/resume-builder">AI Resume Builder</Link></li>
                                 <li><Link href="/cover-letter">AI Cover Letters</Link></li>
                                 <li><Link href="/mock-interview">AI Mock Interviews</Link></li>
@@ -76,9 +77,10 @@ export default function Footer() {
                             <ul className={styles.columnLinks}>
                                 <li><Link href="/blog">Career Blog</Link></li>
                                 <li><Link href="/resources">All Resources</Link></li>
-                                <li><Link href="/blog/what-is-ats-score">ATS Score Guide</Link></li>
-                                <li><Link href="/blog/how-to-beat-ats">Resume Tips</Link></li>
-                                <li><Link href="/blog/mock-interview-tips">Interview Prep</Link></li>
+                                <li><Link href="/blog/free-resume-tester-online">Free Resume Tester Guide</Link></li>
+                                <li><Link href="/blog/cv-screening-tool-guide">CV Screening Tool Guide</Link></li>
+                                <li><Link href="/blog/ats-friendly-resume-format-2026">ATS Resume Format 2026</Link></li>
+                                <li><Link href="/internships/calendar">Internship Calendar</Link></li>
                             </ul>
                         </div>
 
@@ -86,10 +88,8 @@ export default function Footer() {
                         <div className={styles.column}>
                             <h3 className={styles.columnTitle}>Company</h3>
                             <ul className={styles.columnLinks}>
-                                <li><Link href="/about">About Us</Link></li>
-                                <li><Link href="/colleges">For Colleges</Link></li>
-                                <li><Link href="/enterprise">Enterprise</Link></li>
-                                <li><Link href="/careers">Careers</Link></li>
+                                <li><Link href="/about">About &amp; Founder</Link></li>
+                                <li><Link href="/pricing">Pricing</Link></li>
                                 <li><Link href="/contact">Contact</Link></li>
                             </ul>
                         </div>
@@ -111,7 +111,11 @@ export default function Footer() {
             <div className={styles.bottom}>
                 <div className={styles.container}>
                     <p className={styles.copyright}>
-                        © 2024 careerstart.in. All rights reserved. Made with ❤️ in India
+                        © 2026 careerstart.in · Founded by{' '}
+                        <Link href="/about" style={{ color: 'var(--text-primary)', textDecoration: 'underline', textUnderlineOffset: '3px' }}>
+                            Abhinay Kumar Yadav
+                        </Link>
+                        . All rights reserved.
                     </p>
                 </div>
             </div>

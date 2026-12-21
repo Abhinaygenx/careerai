@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { Inter, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import { getSiteUrl } from "@/lib/siteConfig";
 import "./globals.css";
+import { AuthProvider } from "../context/AuthContext";
+import { ThemeProvider } from "../context/ThemeContext";
+import InternshipCalendarPopup from "@/components/features/InternshipCalendarPopup";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -23,37 +26,111 @@ const jetbrainsMono = JetBrains_Mono({
 const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
-  title: "careerstart.in — Free ATS Score Checker & AI Career Tools",
-  description: "Check your ATS score instantly with our free ATS score checker. India's #1 AI career platform — resume builder, mock interviews, auto apply & more. Used by 50,000+ students.",
-  keywords: "ATS score checker, free ATS score checker, ATS resume checker India, resume score checker, AI resume builder, ATS score, how to improve ATS score, careerstart, career start, resume builder India, mock interview AI, auto apply jobs India",
+  title: {
+    default: "Free ATS Score Checker, Resume Tester & CV Screening Tool | careerstart.in",
+    template: "%s | careerstart.in",
+  },
+  description:
+    "Test and score your resume free in 60 seconds with careerstart.in (career start). Free ATS score checker, CV & resume screening tool, AI job search suite & mock interviews. Founded by Abhinay Kumar Yadav.",
+  keywords: [
+    "ATS score checker",
+    "free ATS score checker",
+    "resume tester",
+    "score resume",
+    "resume score",
+    "cv screening tool",
+    "resume screening tool",
+    "check ATS score",
+    "ATS score",
+    "ATS resume checker India",
+    "AI job search suite",
+    "AI resume builder",
+    "mock interview AI",
+    "careerstart",
+    "career start",
+    "careerstart.in",
+    "Abhinay Kumar Yadav",
+  ].join(", "),
+  authors: [{ name: "Abhinay Kumar Yadav", url: `${siteUrl}/about` }],
+  creator: "Abhinay Kumar Yadav",
+  publisher: "careerstart.in",
   metadataBase: new URL(siteUrl),
   openGraph: {
-    title: 'careerstart.in — Free ATS Score Checker & AI Career Tools',
-    description: "India's #1 AI career platform. Free ATS score checker, AI resume builder, mock interviews & auto apply. Used by 50,000+ students.",
+    title: "Free ATS Score Checker, Resume Tester & CV Screening Tool | careerstart.in",
+    description:
+      "Score your resume free in 60 seconds. AI-powered ATS checker, CV screening tool, job search suite & mock interviews. Founded by Abhinay Kumar Yadav.",
     url: siteUrl,
-    siteName: 'careerstart.in',
-    type: 'website',
-    locale: 'en_IN',
+    siteName: "careerstart.in",
+    type: "website",
+    locale: "en_IN",
   },
   twitter: {
-    card: 'summary_large_image',
-    title: 'careerstart.in — Free ATS Score Checker',
-    description: "Check your ATS score free. AI resume builder, mock interviews & auto apply. India's top career platform.",
-    site: '@careerstartIN',
+    card: "summary_large_image",
+    title: "Free ATS Score Checker & Resume Tester | careerstart.in",
+    description:
+      "Check your ATS score, test your resume & screen CVs free. Built by Abhinay Kumar Yadav for students and job seekers in India.",
+    site: "@careerstartIN",
   },
   robots: {
     index: true,
     follow: true,
-    googleBot: { index: true, follow: true, 'max-video-preview': -1, 'max-image-preview': 'large', 'max-snippet': -1 },
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
   },
   alternates: {
     canonical: siteUrl,
   },
 };
 
-import { AuthProvider } from "../context/AuthContext";
-import { ThemeProvider } from "../context/ThemeContext";
-import InternshipCalendarPopup from "@/components/features/InternshipCalendarPopup";
+const siteJsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${siteUrl}/#organization`,
+      name: "careerstart.in",
+      alternateName: ["careerstart", "career start"],
+      url: siteUrl,
+      description:
+        "AI-powered career platform offering a free ATS score checker, resume tester, CV screening tool, AI job search suite, mock interviews, and internship calendar for students and job seekers in India.",
+      founder: {
+        "@id": `${siteUrl}/#founder`,
+      },
+      foundingLocation: {
+        "@type": "Country",
+        name: "India",
+      },
+    },
+    {
+      "@type": "Person",
+      "@id": `${siteUrl}/#founder`,
+      name: "Abhinay Kumar Yadav",
+      jobTitle: "Founder",
+      description:
+        "Founder of careerstart.in — building accessible AI career tools including the free ATS score checker, CV screening tool, and AI job search suite.",
+      url: `${siteUrl}/about`,
+      worksFor: {
+        "@id": `${siteUrl}/#organization`,
+      },
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${siteUrl}/#website`,
+      url: siteUrl,
+      name: "careerstart.in",
+      alternateName: ["careerstart", "career start"],
+      inLanguage: "en-IN",
+      publisher: {
+        "@id": `${siteUrl}/#organization`,
+      },
+    },
+  ],
+};
 
 export default function RootLayout({
   children,
@@ -62,6 +139,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
+      <head>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }}
+        />
+      </head>
       <body className={`${inter.variable} ${plusJakarta.variable} ${jetbrainsMono.variable} antialiased`}>
         <ThemeProvider>
           <AuthProvider>

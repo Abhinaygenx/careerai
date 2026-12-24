@@ -4,11 +4,13 @@ import CalendarClient from './CalendarClient';
 import { getCalendarFeed } from '@/lib/internships';
 import { Suspense } from 'react';
 
-export const revalidate = 0; // Force fresh SSR feed
+export const revalidate = 300; // Re-read fresh snapshot at most every 5 min
 
 interface PageProps {
   searchParams: Promise<{ month?: string; india?: string }>;
 }
+
+const DIRECT_ATS = new Set(['Greenhouse', 'Lever', 'Ashby', 'SmartRecruiters']);
 
 export default async function JobCalendarPage({ searchParams }: PageProps) {
   const resolvedParams = await searchParams;
@@ -18,6 +20,7 @@ export default async function JobCalendarPage({ searchParams }: PageProps) {
   const isIndia = resolvedParams.india !== 'false';
 
   const feed = await getCalendarFeed(month, isIndia);
+  const directAtsTotal = feed.items.filter((i) => i.source && DIRECT_ATS.has(i.source)).length;
 
   return (
     <>
@@ -31,12 +34,15 @@ export default async function JobCalendarPage({ searchParams }: PageProps) {
           }
         >
           <CalendarClient
-            initialInternships={feed.items}
+            initialInternships={feed.items.slice(0, 150)}
             initialMonth={month}
             isIndia={isIndia}
             initialSyncedAt={feed.syncedAt}
             initialLiveCount={feed.liveCount}
             initialSources={feed.sources}
+            initialCompanyCount={feed.companyCount}
+            initialTotalCount={feed.totalCount ?? feed.items.length}
+            initialDirectAtsCount={directAtsTotal}
           />
         </Suspense>
       </main>

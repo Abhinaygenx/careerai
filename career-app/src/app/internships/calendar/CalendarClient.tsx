@@ -38,12 +38,15 @@ interface CalendarClientProps {
   initialSyncedAt?: string;
   initialLiveCount?: number;
   initialSources?: string[];
+  initialCompanyCount?: number;
+  initialTotalCount?: number;
+  initialDirectAtsCount?: number;
 }
 
 const SAVED_STORAGE_KEY = 'cs_job_calendar_saved_v1';
 const PREFILL_STORAGE_KEY = 'cs_job_search_prefill';
 
-const DIRECT_ATS_SOURCES = new Set(['Greenhouse', 'Lever', 'Ashby']);
+const DIRECT_ATS_SOURCES = new Set(['Greenhouse', 'Lever', 'Ashby', 'SmartRecruiters']);
 
 function formatIcsDate(date: Date): string {
   const y = date.getUTCFullYear();
@@ -140,6 +143,9 @@ export default function CalendarClient({
   initialSyncedAt,
   initialLiveCount,
   initialSources,
+  initialCompanyCount,
+  initialTotalCount,
+  initialDirectAtsCount,
 }: CalendarClientProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -151,6 +157,8 @@ export default function CalendarClient({
   const [liveCount, setLiveCount] = useState<number>(
     initialLiveCount ?? initialInternships.filter((i) => i.sourceBadge === 'Live').length
   );
+  const [companyCount, setCompanyCount] = useState<number>(initialCompanyCount ?? 75);
+  const [snapshotHydrated, setSnapshotHydrated] = useState<boolean>(false);
   const [sources, setSources] = useState<string[]>(initialSources ?? []);
   const [loading, setLoading] = useState(false);
 
@@ -347,7 +355,52 @@ export default function CalendarClient({
     }
   };
 
+  // Hydrate full CDN snapshot on mount so search/filters cover ALL 1,900+ India / 3,500+ Global roles instantaneously
+  const loadSnapshotFromCdn = async (india: boolean, silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const [listRes, metaRes] = await Promise.all([
+        fetch(india ? '/data/jobs-india.json' : '/data/jobs-global.json'),
+        fetch('/data/jobs-meta.json').catch(() => null),
+      ]);
+      if (!listRes.ok) throw new Error('Snapshot missing');
+      const fullList = (await listRes.json()) as Internship[];
+      if (Array.isArray(fullList) && fullList.length > 0) {
+        setItems(fullList);
+        setLiveCount(fullList.filter((i) => i.sourceBadge === 'Live').length);
+        setSources(Array.from(new Set(fullList.map((i) => i.source || 'Official Portal'))));
+        setSnapshotHydrated(true);
+        if (metaRes && metaRes.ok) {
+          const meta = await metaRes.json();
+          if (meta?.syncedAt) setSyncedAt(meta.syncedAt);
+          if (typeof meta?.companyCount === 'number') setCompanyCount(meta.companyCount);
+        }
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadSnapshotFromCdn(isIndiaMode, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const fetchMonth = async (targetDate: Date, india: boolean, forceRefresh = false) => {
+    const now = new Date();
+    const isCurrentMonthTarget =
+      targetDate.getFullYear() === now.getFullYear() && targetDate.getMonth() === now.getMonth();
+
+    // Instant CDN load for current month (unless user explicitly clicked Refresh)
+    if (!forceRefresh && isCurrentMonthTarget) {
+      const ok = await loadSnapshotFromCdn(india, false);
+      if (ok) return;
+    }
+
     setLoading(true);
     const m = formatMonthParam(targetDate);
     try {
@@ -365,9 +418,11 @@ export default function CalendarClient({
           ? data.liveCount
           : nextItems.filter((i: Internship) => i.sourceBadge === 'Live').length
       );
+      if (typeof data.companyCount === 'number') setCompanyCount(data.companyCount);
       if (Array.isArray(data.sources)) setSources(data.sources);
+      setSnapshotHydrated(true);
       setVisibleCount(40);
-      showToast(`Synced ${nextItems.length} roles`, 'success');
+      showToast(`Synced ${nextItems.length.toLocaleString()} roles`, 'success');
     } catch {
       showToast('Could not refresh feed right now.', 'error');
     } finally {
@@ -799,8 +854,8 @@ export default function CalendarClient({
             Jobs &amp; Internships, <span className={styles.heroTitleAccent}>updated live.</span>
           </h1>
           <p className={styles.heroSubtitle}>
-            Deduplicated openings polled directly from <strong>51 employer ATS boards</strong>{' '}
-            (Greenhouse, Lever &amp; Ashby) plus live remote &amp; new-grad feeds. Clean official links only.
+            Deduplicated openings synced automatically from <strong>{companyCount} employer ATS boards</strong>{' '}
+            (Greenhouse, Lever, Ashby &amp; SmartRecruiters) plus live remote &amp; new-grad feeds. Clean official links only.
           </p>
         </div>
 
@@ -808,15 +863,19 @@ export default function CalendarClient({
           <div className={styles.kpiCluster}>
             <div className={styles.kpiBox}>
               <span className={styles.kpiLabel}>Open Roles</span>
-              <span className={styles.kpiValue}>{activeItems.length}</span>
+              <span className={styles.kpiValue}>
+                {(snapshotHydrated ? activeItems.length : Math.max(activeItems.length, initialTotalCount ?? 0)).toLocaleString()}
+              </span>
             </div>
             <div className={styles.kpiBox}>
               <span className={styles.kpiLabel}>Direct ATS</span>
-              <span className={`${styles.kpiValue} ${styles.kpiValueAccent}`}>{directAtsCount}</span>
+              <span className={`${styles.kpiValue} ${styles.kpiValueAccent}`}>
+                {(snapshotHydrated ? directAtsCount : Math.max(directAtsCount, initialDirectAtsCount ?? 0)).toLocaleString()}
+              </span>
             </div>
             <div className={styles.kpiBox}>
-              <span className={styles.kpiLabel}>Sources</span>
-              <span className={styles.kpiValue}>{sources.length || 1}</span>
+              <span className={styles.kpiLabel}>Companies</span>
+              <span className={styles.kpiValue}>{companyCount}</span>
             </div>
           </div>
 

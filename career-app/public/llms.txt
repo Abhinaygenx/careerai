@@ -6,6 +6,8 @@ Note on brand disambiguation: careerstart.in is an independent career tools plat
 
 ## Core Tools
 - [ATS Score Checker & Resume Tester](https://careerstart.in/ats-checker): Free 5-layer ATS compatibility score (Structure, Content, Keywords, Writing, Format) and CV screening tool.
+- [Resume Score Checker](https://careerstart.in/resume-score-checker): Score your resume free out of 100 with before/after bullet guidance.
+- [Free ATS Score Online (Zero Paywall)](https://careerstart.in/free-ats-score): Free ATS score giver checking Workday, Greenhouse, Lever, Taleo & iCIMS compatibility.
 - [Computer Science & Tech Internships Hub](https://careerstart.in/internships): Guide to CS internship tracks (SWE, Full-Stack, Backend/Cloud, AI/ML, Cybersecurity) and official company career portals.
 - [Job Calendar 2026–2027 (Jobs + Internships + New Grad)](https://careerstart.in/internships/calendar): Interactive calendar & list tracker aggregating live jobs, internships, and new-grad roles from Greenhouse employer boards (Stripe, Databricks, Razorpay, Cloudflare, Figma, Coinbase), Remotive, Jobicy, Himalayas, RemoteOK, Arbeitnow, SpeedyApply, and SimplifyJobs (Summer 2026, Summer 2027 & New Grad), with bookmarks, .ics downloads, shareable filters, and one-click AI CV tailoring.
 - [AI Job Search Suite](https://careerstart.in/job-search): OCR resume parsing, role suggestions, job-fit evaluation, grounded CV tailoring, interview prep, and application tracker.

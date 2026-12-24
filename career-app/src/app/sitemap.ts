@@ -16,7 +16,19 @@ export default function sitemap(): MetadataRoute.Sitemap {
       url: `${baseUrl}/ats-checker`,
       lastModified: new Date(),
       changeFrequency: 'weekly',
-      priority: 0.95,
+      priority: 1,
+    },
+    {
+      url: `${baseUrl}/resume-score-checker`,
+      lastModified: new Date(),
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    },
+    {
+      url: `${baseUrl}/free-ats-score`,
+      lastModified: new Date(),
+      changeFrequency: 'weekly',
+      priority: 0.9,
     },
     {
       url: `${baseUrl}/resume-builder`,

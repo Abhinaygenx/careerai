@@ -63,6 +63,8 @@ export default function Footer() {
                             <h3 className={styles.columnTitle}>Products</h3>
                             <ul className={styles.columnLinks}>
                                 <li><Link href="/ats-checker">ATS Score Checker</Link></li>
+                                <li><Link href="/resume-score-checker">Resume Score Checker</Link></li>
+                                <li><Link href="/free-ats-score">Free ATS Score Online</Link></li>
                                 <li><Link href="/job-search">AI Job Search Suite</Link></li>
                                 <li><Link href="/resume-builder">AI Resume Builder</Link></li>
                                 <li><Link href="/cover-letter">AI Cover Letters</Link></li>

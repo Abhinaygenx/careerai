@@ -1,15 +1,19 @@
 import { Metadata } from 'next';
 import { getSiteUrl } from '@/lib/siteConfig';
+import AtsSeoSection, { ATS_CHECKER_FAQS } from '@/components/seo/AtsSeoSection';
+import Footer from '@/components/layout/Footer';
 
 const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
   title: 'Free ATS Score Checker, Resume Tester & CV Screening Tool (2026)',
   description:
-    'Score your resume free in 60 seconds with careerstart.in. Instant ATS score checker, resume tester & CV screening tool — check keyword match, fix formatting errors & boost interview callbacks.',
+    'Check your ATS score free in 60 seconds with careerstart.in. Instant resume score checker, free ATS score giver & CV screening tool — check keyword match, fix formatting errors & boost callbacks.',
   keywords: [
     'ATS score checker',
     'free ATS score checker',
+    'free ats score giver',
+    'resume score checker',
     'resume tester',
     'score resume',
     'resume score',
@@ -18,7 +22,6 @@ export const metadata: Metadata = {
     'cv screening tool',
     'resume screening tool',
     'free resume checker online',
-    'applicant tracking system check',
     'ATS scanner India',
   ].join(', '),
   alternates: {
@@ -27,7 +30,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Free ATS Score Checker, Resume Tester & CV Screening Tool | careerstart.in',
     description:
-      'Test your resume against applicant tracking systems in 60 seconds. Check your ATS score, match job descriptions & fix missing keywords free.',
+      'Test your resume against Workday, Greenhouse, Lever & Taleo in 60 seconds. Check your ATS score free with 5-layer analysis.',
     url: `${siteUrl}/ats-checker`,
     siteName: 'careerstart.in',
     type: 'website',
@@ -35,9 +38,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Free ATS Score Checker & Resume Tester | careerstart.in',
+    title: 'Free ATS Score Checker & Resume Score Checker | careerstart.in',
     description:
-      'Score your resume in 60 seconds. Free CV screening tool with 5-layer ATS analysis and keyword gap check.',
+      'Get your free ATS score in 60 seconds. 5-layer resume analysis, keyword gap check & format compatibility report.',
   },
 };
 
@@ -46,13 +49,13 @@ const atsCheckerJsonLd = {
   '@graph': [
     {
       '@type': 'SoftwareApplication',
-      name: 'careerstart.in ATS Score Checker & Resume Tester',
-      alternateName: ['Free CV Screening Tool', 'Resume Screening Tool', 'ATS Resume Score Checker'],
+      name: 'careerstart.in Free ATS Score Checker & Resume Score Checker',
+      alternateName: ['Free ATS Score Giver', 'Resume Tester', 'Free CV Screening Tool'],
       applicationCategory: 'BusinessApplication',
       operatingSystem: 'Web',
       url: `${siteUrl}/ats-checker`,
       description:
-        'Free 5-layer ATS score checker, resume tester, and CV screening tool analyzing structure, content depth, keyword matching, AI writing quality, and formatting compatibility.',
+        'Free 5-layer ATS score checker, resume score checker, and CV screening tool analyzing structure, content depth, keyword matching, AI writing quality, and formatting compatibility.',
       offers: {
         '@type': 'Offer',
         price: '0',
@@ -78,32 +81,14 @@ const atsCheckerJsonLd = {
     },
     {
       '@type': 'FAQPage',
-      mainEntity: [
-        {
-          '@type': 'Question',
-          name: 'How do I check my ATS score for free?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: "Upload your PDF or DOCX resume to careerstart.in's free ATS Score Checker and resume tester. In seconds, you receive a 5-layer score out of 100 covering Structure, Content, Keywords, Writing, and Format.",
-          },
+      mainEntity: ATS_CHECKER_FAQS.map((faq) => ({
+        '@type': 'Question',
+        name: faq.q,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: faq.a,
         },
-        {
-          '@type': 'Question',
-          name: 'What is the difference between a resume tester and a CV screening tool?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Both evaluate how Applicant Tracking Systems parse and rank your resume. A resume tester focuses on formatting and readability errors, while a CV screening tool compares your skills and keywords directly against job descriptions.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: 'What is a good ATS resume score?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Aim for an ATS score of 75 to 85+ for most roles in India and 85+ for highly competitive MNC or product-company roles. Scores below 60 often get filtered out before reaching recruiters.',
-          },
-        },
-      ],
+      })),
     },
   ],
 };
@@ -120,6 +105,8 @@ export default function ATSCheckerLayout({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(atsCheckerJsonLd) }}
       />
       {children}
+      <AtsSeoSection />
+      <Footer />
     </>
   );
 }

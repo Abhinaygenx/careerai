@@ -943,7 +943,7 @@ async function fetchArbeitnowListings(): Promise<any[]> {
 
 export async function getCalendarFeed(
   monthParam?: string | null,
-  isIndiaMode: boolean = false,
+  isIndiaMode: boolean = true,
   forceRefresh: boolean = false
 ): Promise<CalendarFeedResult> {
   const now = new Date();

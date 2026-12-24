@@ -15,7 +15,7 @@ export default async function JobCalendarPage({ searchParams }: PageProps) {
   const now = new Date();
   const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const month = resolvedParams.month || defaultMonth;
-  const isIndia = resolvedParams.india === 'true';
+  const isIndia = resolvedParams.india !== 'false';
 
   const feed = await getCalendarFeed(month, isIndia);
 

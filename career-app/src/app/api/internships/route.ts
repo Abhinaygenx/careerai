@@ -4,7 +4,7 @@ import { getCalendarFeed } from '@/lib/internships';
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const monthParam = searchParams.get('month');
-  const isIndia = searchParams.get('india') === 'true';
+  const isIndia = searchParams.get('india') !== 'false';
   const includeMeta = searchParams.get('meta') === '1';
   const forceRefresh = searchParams.get('refresh') === '1';
 

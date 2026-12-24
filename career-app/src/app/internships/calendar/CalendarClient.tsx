@@ -391,7 +391,7 @@ export default function CalendarClient({
   const handleShareView = async () => {
     const params = new URLSearchParams();
     params.set('month', formatMonthParam(currentDate));
-    if (isIndiaMode) params.set('india', 'true');
+    if (!isIndiaMode) params.set('india', 'false');
     if (kindFilter !== 'All') {
       params.set(
         'type',

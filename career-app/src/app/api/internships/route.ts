@@ -1,16 +1,20 @@
 import { NextResponse } from 'next/server';
-import { getInternshipsForMonth } from '@/lib/internships';
+import { getCalendarFeed } from '@/lib/internships';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const monthParam = searchParams.get('month'); // e.g. "2025-06"
+  const monthParam = searchParams.get('month');
   const isIndia = searchParams.get('india') === 'true';
-  
+  const includeMeta = searchParams.get('meta') === '1';
+
   try {
-    const internships = await getInternshipsForMonth(monthParam, isIndia);
-    return NextResponse.json(internships);
+    const feed = await getCalendarFeed(monthParam, isIndia);
+    if (includeMeta) {
+      return NextResponse.json(feed);
+    }
+    return NextResponse.json(feed.items);
   } catch (error) {
-    console.error('Error fetching internships in API:', error);
-    return NextResponse.json({ error: 'Failed to fetch internships' }, { status: 500 });
+    console.error('Error fetching job calendar feed:', error);
+    return NextResponse.json({ error: 'Failed to fetch opportunities' }, { status: 500 });
   }
 }

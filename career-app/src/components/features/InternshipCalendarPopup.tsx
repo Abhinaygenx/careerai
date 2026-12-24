@@ -90,7 +90,7 @@ export default function InternshipCalendarPopup() {
     return (
         <aside 
             className={styles.popupContainer}
-            aria-label="Internship Calendar Announcement"
+            aria-label="Job Calendar Announcement"
             role="dialog"
         >
             <div 
@@ -132,9 +132,9 @@ export default function InternshipCalendarPopup() {
                     </div>
 
                     <div className={styles.textGroup}>
-                        <h4 className={styles.title}>2026 Internship & Job Calendar</h4>
+                        <h4 className={styles.title}>Live Job &amp; Internship Calendar</h4>
                         <p className={styles.description}>
-                            Track 35+ verified tech, finance & remote internships with deadline reminders.
+                            Track jobs, internships &amp; new-grad roles with .ics reminders and instant CV tailoring.
                         </p>
                     </div>
                 </div>
@@ -146,7 +146,7 @@ export default function InternshipCalendarPopup() {
                         onClick={handleNavigate}
                         className={styles.ctaBtn}
                     >
-                        <span>Explore Calendar</span>
+                        <span>Open Job Calendar</span>
                         <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M12 5l7 7-7 7" />
                         </svg>

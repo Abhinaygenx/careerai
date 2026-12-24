@@ -81,7 +81,7 @@ export default function Footer() {
                                 <li><Link href="/blog/cv-screening-tool-guide">CV Screening Tool Guide</Link></li>
                                 <li><Link href="/blog/ats-friendly-resume-format-2026">ATS Resume Format 2026</Link></li>
                                 <li><Link href="/internships">CS Internships Hub</Link></li>
-                                <li><Link href="/internships/calendar">Internship Calendar</Link></li>
+                                <li><Link href="/internships/calendar">Job Calendar</Link></li>
                             </ul>
                         </div>
 

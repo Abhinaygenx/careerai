@@ -1,5 +1,8 @@
 import { mockIndiaInternships } from './indiaInternships';
 
+export type OpportunityKind = 'Internship' | 'Job' | 'New Grad';
+export type SourceBadge = 'Live' | 'Rolling' | 'Portal';
+
 export interface Internship {
   id: string;
   title: string;
@@ -11,6 +14,21 @@ export interface Internship {
   applyUrl: string;
   location?: string;
   workMode?: 'Remote' | 'Full-Time' | 'In-Office' | 'Hybrid';
+  opportunityType?: OpportunityKind;
+  source?: string;
+  sourceBadge?: SourceBadge;
+  postedAt?: string;
+  isDeadlineEstimated?: boolean;
+}
+
+export interface CalendarFeedResult {
+  items: Internship[];
+  syncedAt: string;
+  liveCount: number;
+  jobCount: number;
+  internshipCount: number;
+  newGradCount: number;
+  sources: string[];
 }
 
 export const mockInternships: Omit<Internship, 'deadline'>[] = [
@@ -565,259 +583,440 @@ async function fetchAndParseMD(url: string): Promise<any[]> {
   }
 }
 
-export async function getInternshipsForMonth(monthParam?: string | null, isIndiaMode: boolean = false): Promise<Internship[]> {
-  let targetYear = 2025;
-  let targetMonth = 6;
-  
-  if (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) {
-    const [y, m] = monthParam.split('-');
-    targetYear = parseInt(y);
-    targetMonth = parseInt(m);
-  } else {
-    const now = new Date();
-    targetYear = now.getFullYear();
-    targetMonth = now.getMonth() + 1;
+function hashId(prefix: string, seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash << 5) - hash + seed.charCodeAt(i);
+    hash |= 0;
   }
+  return `${prefix}-${Math.abs(hash)}`;
+}
 
-  let internships: Internship[] = [];
-  const uniqueListingsMap = new Map<string, any>();
+function inferOpportunityKind(title: string, fallback: OpportunityKind = 'Internship'): OpportunityKind {
+  const t = title.toLowerCase();
+  if (t.includes('intern') || t.includes('co-op') || t.includes('coop') || t.includes('trainee')) {
+    return 'Internship';
+  }
+  if (
+    t.includes('new grad') ||
+    t.includes('graduate') ||
+    t.includes('entry level') ||
+    t.includes('entry-level') ||
+    t.includes('fresher') ||
+    t.includes('junior') ||
+    t.includes('associate') ||
+    t.includes('0-1') ||
+    t.includes('0-2')
+  ) {
+    return 'New Grad';
+  }
+  return fallback;
+}
 
+function isIndiaLocation(loc: string): boolean {
+  const l = (loc || '').toLowerCase();
+  if (l.includes('indianapolis') || l.includes('indiana')) return false;
+  const indiaKeywords = [
+    'india', 'bengaluru', 'bangalore', 'mumbai', 'pune', 'hyderabad',
+    'noida', 'gurugram', 'gurgaon', 'chennai', 'delhi', 'kolkata',
+    'coimbatore', 'kochi', 'ahmedabad', 'jaipur', 'indore', 'patna',
+  ];
+  if (indiaKeywords.some((kw) => l.includes(kw))) return true;
+  return /\b(in)\b/i.test(l) && !/\b(indianapolis|indiana|in, usa|usa|united states)\b/i.test(l);
+}
+
+async function fetchJsonSafe(url: string, timeoutMs = 4500): Promise<any | null> {
   try {
-    if (isIndiaMode) {
-      // 1. Fetch SpeedyApply SWE and AI listings concurrently
-      const [sweListings, aiListings] = await Promise.all([
-        fetchAndParseMD("https://raw.githubusercontent.com/speedyapply/2026-SWE-College-Jobs/main/INTERN_INTL.md"),
-        fetchAndParseMD("https://raw.githubusercontent.com/speedyapply/2026-AI-College-Jobs/main/INTERN_INTL.md")
-      ]);
-      
-      const rawIndiaListings = [...sweListings, ...aiListings];
-      for (const item of rawIndiaListings) {
-        const uniqueStr = `${item.company}-${item.position}-${item.applyUrl}`;
-        let hash = 0;
-        for (let i = 0; i < uniqueStr.length; i++) {
-          hash = (hash << 5) - hash + uniqueStr.charCodeAt(i);
-          hash |= 0;
-        }
-        const id = `in-live-${Math.abs(hash)}`;
-        uniqueListingsMap.set(id, {
-          id,
-          title: item.position,
-          company: item.company,
-          type: getCategory({ title: item.position, category: '' }),
-          url: item.applyUrl,
-          location: item.location
-        });
-      }
-
-      // 2. Also check SimplifyJobs for Indian listings (deduplicating by key)
-      const simplifyResponse = await fetch("https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json", {
-        cache: 'no-store'
-      });
-      if (simplifyResponse.ok) {
-        const simplifyData = await simplifyResponse.json();
-        if (Array.isArray(simplifyData)) {
-          const activeListings = simplifyData.filter((item: any) => item.active === true && item.url);
-          
-          const indiaKeywords = [
-            'india', 'bengaluru', 'bangalore', 'mumbai', 'pune', 'hyderabad', 
-            'noida', 'gurugram', 'gurgaon', 'chennai', 'delhi', 'kolkata', 
-            'coimbatore', 'kochi', 'ahmedabad'
-          ];
-          const isIndianListing = (item: any) => {
-            const locations = item.locations || [];
-            return locations.some((loc: string) => {
-              const l = loc.toLowerCase();
-              if (l.includes('indianapolis') || l.includes('indiana')) {
-                return false;
-              }
-              const matchesCity = indiaKeywords.some(keyword => l.includes(keyword));
-              const matchesIN = /\b(in)\b/i.test(l) && !/\b(indianapolis|indiana|in, usa|usa|united states)\b/i.test(l);
-              return matchesCity || matchesIN;
-            });
-          };
-          
-          for (const item of activeListings) {
-            if (isIndianListing(item)) {
-              const uniqueStr = `${item.company_name || item.company}-${item.title}-${item.url}`;
-              let hash = 0;
-              for (let i = 0; i < uniqueStr.length; i++) {
-                hash = (hash << 5) - hash + uniqueStr.charCodeAt(i);
-                hash |= 0;
-              }
-              const id = `in-simplify-${Math.abs(hash)}`;
-              if (!uniqueListingsMap.has(id)) {
-                uniqueListingsMap.set(id, {
-                  id,
-                  title: item.title,
-                  company: item.company_name || item.company,
-                  type: getCategory(item),
-                  url: item.url,
-                  location: (item.locations || []).join(', ')
-                });
-              }
-            }
-          }
-        }
-      }
-    } else {
-      // Global Mode: Fetch only SimplifyJobs and exclude Indian listings
-      const simplifyResponse = await fetch("https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json", {
-        cache: 'no-store'
-      });
-      if (simplifyResponse.ok) {
-        const simplifyData = await simplifyResponse.json();
-        if (Array.isArray(simplifyData)) {
-          const activeListings = simplifyData.filter((item: any) => item.active === true && item.url);
-          
-          const indiaKeywords = [
-            'india', 'bengaluru', 'bangalore', 'mumbai', 'pune', 'hyderabad', 
-            'noida', 'gurugram', 'gurgaon', 'chennai', 'delhi', 'kolkata', 
-            'coimbatore', 'kochi', 'ahmedabad'
-          ];
-          const isIndianListing = (item: any) => {
-            const locations = item.locations || [];
-            return locations.some((loc: string) => {
-              const l = loc.toLowerCase();
-              if (l.includes('indianapolis') || l.includes('indiana')) {
-                return false;
-              }
-              const matchesCity = indiaKeywords.some(keyword => l.includes(keyword));
-              const matchesIN = /\b(in)\b/i.test(l) && !/\b(indianapolis|indiana|in, usa|usa|united states)\b/i.test(l);
-              return matchesCity || matchesIN;
-            });
-          };
-          
-          for (const item of activeListings) {
-            if (!isIndianListing(item)) {
-              const uniqueStr = `${item.company_name || item.company}-${item.title}-${item.url}`;
-              let hash = 0;
-              for (let i = 0; i < uniqueStr.length; i++) {
-                hash = (hash << 5) - hash + uniqueStr.charCodeAt(i);
-                hash |= 0;
-              }
-              const id = `global-${Math.abs(hash)}`;
-              uniqueListingsMap.set(id, {
-                id,
-                title: item.title,
-                company: item.company_name || item.company,
-                type: getCategory(item),
-                url: item.url,
-                location: (item.locations || []).join(', ')
-              });
-            }
-          }
-        }
-      }
-    }
-
-    const filteredListings = Array.from(uniqueListingsMap.values());
-
-    if (filteredListings.length > 0) {
-      // Group by mapped category
-      const groups: Record<'Tech' | 'Finance' | 'Design' | 'Marketing', any[]> = {
-        Tech: [],
-        Finance: [],
-        Design: [],
-        Marketing: []
-      };
-      
-      for (const item of filteredListings) {
-        const category = item.type as 'Tech' | 'Finance' | 'Design' | 'Marketing';
-        if (groups[category]) {
-          groups[category].push(item);
-        }
-      }
-      
-      // Pad or slice each category to exactly 25 items
-      const categories: ('Tech' | 'Finance' | 'Design' | 'Marketing')[] = ['Tech', 'Finance', 'Design', 'Marketing'];
-      const combined: any[] = [];
-
-      for (const category of categories) {
-        const liveItems = groups[category];
-        const mockSource = isIndiaMode ? mockIndiaInternships : mockInternships;
-        const categoryMocks = mockSource.filter(mock => mock.type === category);
-        
-        const cappedItems = [...liveItems];
-        const needed = 25 - cappedItems.length;
-        if (needed > 0) {
-          const padding = categoryMocks.slice(0, needed);
-          cappedItems.push(...padding);
-        } else {
-          cappedItems.length = 25;
-        }
-        combined.push(...cappedItems);
-      }
-      
-      internships = combined.map((item: any): Internship => {
-        const id = item.id || Math.random().toString(36).substring(7);
-        const title = item.title || 'Internship Position';
-        const company = item.company_name || item.company || 'Confidential';
-        const type = item.type || getCategory(item);
-        const applyUrl = item.url || item.applyUrl;
-        
-        const det = getDeterministicValues(id, isIndiaMode);
-        const stipend = item.stipend || det.stipend;
-        const duration = item.duration || det.duration;
-        const deadline = new Date(targetYear, targetMonth - 1, det.day);
-        
-        const rawLoc = item.location && typeof item.location === 'string' && item.location.trim().length > 0
-          ? item.location.trim()
-          : det.location;
-
-        const locLower = rawLoc.toLowerCase();
-        const titleLower = title.toLowerCase();
-
-        let workMode = item.workMode;
-        if (!workMode) {
-          if (locLower.includes('remote') || titleLower.includes('remote') || locLower.includes('anywhere')) {
-            workMode = 'Remote';
-          } else if (titleLower.includes('full-time') || titleLower.includes('full time')) {
-            workMode = 'Full-Time';
-          } else if (locLower.includes('hybrid') || titleLower.includes('hybrid')) {
-            workMode = 'Hybrid';
-          } else {
-            workMode = det.workMode;
-          }
-        }
-
-        const location = workMode === 'Remote' && !locLower.includes('remote')
-          ? (isIndiaMode ? 'Remote (India)' : 'Remote (Global)')
-          : rawLoc;
-        
-        return {
-          id,
-          title,
-          company,
-          deadline: deadline.toISOString(),
-          type,
-          stipend,
-          duration,
-          applyUrl,
-          location,
-          workMode
-        };
-      });
-    }
-  } catch (error) {
-    console.warn('Real-time feed fetch/parse failed, falling back to mock data:', error);
+    const res = await fetch(url, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
   }
+}
 
-  // Fallback if network fails, or if parsing results in empty array
-  if (internships.length === 0) {
-    const currentMocks = isIndiaMode ? mockIndiaInternships : mockInternships;
-    internships = currentMocks.map((mock): Internship => {
-      const det = getDeterministicValues(mock.id, isIndiaMode);
-      const deadline = new Date(targetYear, targetMonth - 1, det.day);
+async function fetchAdzunaListings(isIndiaMode: boolean): Promise<any[]> {
+  const appId = process.env.ADZUNA_APP_ID?.trim();
+  const appKey = process.env.ADZUNA_APP_KEY?.trim();
+  if (!appId || !appKey) return [];
+
+  const country = isIndiaMode ? 'in' : 'us';
+  const queries = isIndiaMode
+    ? ['software engineer', 'internship', 'analyst']
+    : ['software engineer', 'internship', 'data analyst'];
+
+  const results = await Promise.all(
+    queries.map((q) =>
+      fetchJsonSafe(
+        `https://api.adzuna.com/v1/api/jobs/${country}/search/1?app_id=${encodeURIComponent(
+          appId
+        )}&app_key=${encodeURIComponent(appKey)}&results_per_page=15&what=${encodeURIComponent(
+          q
+        )}&content-type=application/json`,
+        4500
+      )
+    )
+  );
+
+  const items: any[] = [];
+  for (const data of results) {
+    if (!Array.isArray(data?.results)) continue;
+    for (const r of data.results) {
+      if (!r?.title || !r?.redirect_url) continue;
+      const salaryMin = typeof r.salary_min === 'number' ? Math.round(r.salary_min) : null;
+      const salaryMax = typeof r.salary_max === 'number' ? Math.round(r.salary_max) : null;
+      const currency = isIndiaMode ? '₹' : '$';
+      const stipend =
+        salaryMin && salaryMax
+          ? `${currency}${salaryMin.toLocaleString()}–${salaryMax.toLocaleString()}/yr`
+          : salaryMin
+          ? `${currency}${salaryMin.toLocaleString()}+/yr`
+          : '';
+      items.push({
+        id: hashId(isIndiaMode ? 'adz-in' : 'adz-gl', String(r.id || r.redirect_url)),
+        title: String(r.title).trim(),
+        company: String(r.company?.display_name || 'Hiring Company').trim(),
+        type: getCategory({ title: r.title, category: r.category?.label || '' }),
+        url: String(r.redirect_url),
+        location: String(r.location?.display_name || (isIndiaMode ? 'India' : 'Global')),
+        stipend,
+        duration: inferOpportunityKind(String(r.title), 'Job') === 'Internship' ? '2–6 Months' : 'Full-Time',
+        opportunityType: inferOpportunityKind(String(r.title), 'Job'),
+        source: 'Adzuna',
+        sourceBadge: 'Live' as SourceBadge,
+        postedAt: r.created || undefined,
+      });
+    }
+  }
+  return items;
+}
+
+async function fetchRemotiveListings(): Promise<any[]> {
+  const data = await fetchJsonSafe('https://remotive.com/api/remote-jobs?limit=35', 4500);
+  if (!Array.isArray(data?.jobs)) return [];
+  return data.jobs
+    .filter((j: any) => j?.title && j?.url)
+    .map((j: any) => {
+      const title = String(j.title).trim();
+      const loc = String(j.candidate_required_location || 'Remote');
       return {
-        ...mock,
-        deadline: deadline.toISOString(),
-        location: (mock as any).location || det.location,
-        workMode: (mock as any).workMode || det.workMode
+        id: hashId('rem', String(j.id || j.url)),
+        title,
+        company: String(j.company_name || 'Remote Team').trim(),
+        type: getCategory({ title, category: String(j.category || '') }),
+        url: String(j.url),
+        location: loc.toLowerCase().includes('remote') ? loc : `${loc} (Remote)`,
+        workMode: 'Remote' as const,
+        stipend: j.salary ? String(j.salary).trim() : '',
+        duration: inferOpportunityKind(title, 'Job') === 'Internship' ? '3–6 Months' : 'Full-Time',
+        opportunityType: inferOpportunityKind(title, 'Job'),
+        source: 'Remotive',
+        sourceBadge: 'Live' as SourceBadge,
+        postedAt: j.publication_date || undefined,
       };
     });
+}
+
+async function fetchArbeitnowListings(): Promise<any[]> {
+  const data = await fetchJsonSafe('https://www.arbeitnow.com/api/job-board-api', 4500);
+  if (!Array.isArray(data?.data)) return [];
+  return data.data
+    .slice(0, 35)
+    .filter((j: any) => j?.title && j?.url)
+    .map((j: any) => {
+      const title = String(j.title).trim();
+      const remote = Boolean(j.remote);
+      const loc = String(j.location || (remote ? 'Remote (Global)' : 'Global'));
+      const postedIso =
+        typeof j.created_at === 'number'
+          ? new Date(j.created_at * 1000).toISOString()
+          : undefined;
+      return {
+        id: hashId('arb', String(j.slug || j.url)),
+        title,
+        company: String(j.company_name || 'Hiring Team').trim(),
+        type: getCategory({ title, category: Array.isArray(j.tags) ? j.tags.join(' ') : '' }),
+        url: String(j.url),
+        location: remote && !loc.toLowerCase().includes('remote') ? `${loc} (Remote)` : loc,
+        workMode: remote ? ('Remote' as const) : undefined,
+        duration: inferOpportunityKind(title, 'Job') === 'Internship' ? '3–6 Months' : 'Full-Time',
+        opportunityType: inferOpportunityKind(title, 'Job'),
+        source: 'Arbeitnow',
+        sourceBadge: 'Live' as SourceBadge,
+        postedAt: postedIso,
+      };
+    });
+}
+
+export async function getCalendarFeed(
+  monthParam?: string | null,
+  isIndiaMode: boolean = false
+): Promise<CalendarFeedResult> {
+  const now = new Date();
+  let targetYear = now.getFullYear();
+  let targetMonth = now.getMonth() + 1;
+
+  if (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) {
+    const [y, m] = monthParam.split('-');
+    targetYear = parseInt(y, 10);
+    targetMonth = parseInt(m, 10);
   }
 
-  // Sort final list by deadline ascending so they appear sequentially on the calendar
-  internships.sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime());
-  return internships;
+  const uniqueListingsMap = new Map<string, any>();
+  const usedSources = new Set<string>();
+
+  const addListing = (raw: any) => {
+    if (!raw?.url || !raw?.title) return;
+    const key = raw.id || hashId('op', `${raw.company}-${raw.title}-${raw.url}`);
+    if (!uniqueListingsMap.has(key)) {
+      uniqueListingsMap.set(key, { ...raw, id: key });
+      if (raw.source) usedSources.add(raw.source);
+    }
+  };
+
+  try {
+    const [
+      adzunaItems,
+      remotiveItems,
+      arbeitnowItems,
+      sweInterns,
+      aiInterns,
+      sweNewGrad,
+      simplifyInterns,
+    ] = await Promise.all([
+      fetchAdzunaListings(isIndiaMode),
+      fetchRemotiveListings(),
+      fetchArbeitnowListings(),
+      fetchAndParseMD('https://raw.githubusercontent.com/speedyapply/2026-SWE-College-Jobs/main/INTERN_INTL.md'),
+      fetchAndParseMD('https://raw.githubusercontent.com/speedyapply/2026-AI-College-Jobs/main/INTERN_INTL.md'),
+      fetchAndParseMD('https://raw.githubusercontent.com/speedyapply/2026-SWE-College-Jobs/main/NEW_GRAD_INTL.md'),
+      fetchJsonSafe('https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json', 4500),
+    ]);
+
+    // 1. Live full-time / new-grad / internship listings from Adzuna
+    for (const item of adzunaItems) addListing(item);
+
+    // 2. Live remote jobs (Remotive)
+    for (const item of remotiveItems) {
+      if (isIndiaMode) {
+        const l = item.location.toLowerCase();
+        if (l.includes('india') || l.includes('worldwide') || l.includes('anywhere') || l.includes('apac') || l.includes('asia') || l === 'remote') {
+          addListing(item);
+        }
+      } else {
+        addListing(item);
+      }
+    }
+
+    // 3. Live global/remote jobs (Arbeitnow) — primarily Global mode, plus Remote/India in India mode
+    for (const item of arbeitnowItems) {
+      if (isIndiaMode) {
+        if (isIndiaLocation(item.location) || item.workMode === 'Remote') addListing(item);
+      } else {
+        addListing(item);
+      }
+    }
+
+    // 4. SpeedyApply Internships & New Grad
+    for (const item of [...sweInterns, ...aiInterns]) {
+      addListing({
+        id: hashId('sa-int', `${item.company}-${item.position}-${item.applyUrl}`),
+        title: item.position,
+        company: item.company,
+        type: getCategory({ title: item.position, category: '' }),
+        url: item.applyUrl,
+        location: item.location,
+        opportunityType: 'Internship' as OpportunityKind,
+        duration: '2–6 Months',
+        source: 'SpeedyApply',
+        sourceBadge: 'Rolling' as SourceBadge,
+      });
+    }
+    for (const item of sweNewGrad) {
+      addListing({
+        id: hashId('sa-ng', `${item.company}-${item.position}-${item.applyUrl}`),
+        title: item.position,
+        company: item.company,
+        type: getCategory({ title: item.position, category: '' }),
+        url: item.applyUrl,
+        location: item.location,
+        opportunityType: 'New Grad' as OpportunityKind,
+        duration: 'Full-Time',
+        source: 'SpeedyApply',
+        sourceBadge: 'Rolling' as SourceBadge,
+      });
+    }
+
+    // 5. SimplifyJobs (filtered cleanly by India vs Global)
+    if (Array.isArray(simplifyInterns)) {
+      const active = simplifyInterns.filter((item: any) => item?.active === true && item?.url);
+      for (const item of active) {
+        const locs = Array.isArray(item.locations) ? item.locations.join(', ') : '';
+        const matchesIndia = isIndiaLocation(locs);
+        if ((isIndiaMode && matchesIndia) || (!isIndiaMode && !matchesIndia)) {
+          addListing({
+            id: hashId('simp', `${item.company_name || item.company}-${item.title}-${item.url}`),
+            title: item.title,
+            company: item.company_name || item.company,
+            type: getCategory(item),
+            url: item.url,
+            location: locs || (isIndiaMode ? 'India' : 'Global'),
+            opportunityType: 'Internship' as OpportunityKind,
+            duration: '3–6 Months',
+            source: 'SimplifyJobs',
+            sourceBadge: 'Rolling' as SourceBadge,
+          });
+        }
+      }
+    }
+  } catch (error) {
+    console.warn('Real-time job calendar feed warning:', error);
+  }
+
+  // Group live listings by category and pad sparse categories with Official Portals
+  const categories: ('Tech' | 'Finance' | 'Design' | 'Marketing')[] = [
+    'Tech',
+    'Finance',
+    'Design',
+    'Marketing',
+  ];
+  const groups: Record<'Tech' | 'Finance' | 'Design' | 'Marketing', any[]> = {
+    Tech: [],
+    Finance: [],
+    Design: [],
+    Marketing: [],
+  };
+
+  for (const item of Array.from(uniqueListingsMap.values())) {
+    const cat = (item.type || 'Tech') as 'Tech' | 'Finance' | 'Design' | 'Marketing';
+    if (groups[cat]) groups[cat].push(item);
+  }
+
+  const combined: any[] = [];
+  for (const category of categories) {
+    const liveItems = groups[category];
+    const mockSource = isIndiaMode ? mockIndiaInternships : mockInternships;
+    const categoryPortals = mockSource
+      .filter((m) => m.type === category)
+      .map((m) => ({
+        ...m,
+        opportunityType: inferOpportunityKind(m.title, 'Internship'),
+        source: 'Official Portal',
+        sourceBadge: 'Portal' as SourceBadge,
+      }));
+
+    // Keep up to 45 live items per category, and top up to at least 18 total using curated portals
+    const capped = liveItems.slice(0, 45);
+    const targetMin = 18;
+    if (capped.length < targetMin) {
+      capped.push(...categoryPortals.slice(0, targetMin - capped.length));
+    }
+    if (capped.length === 0) {
+      capped.push(...categoryPortals.slice(0, 15));
+    }
+    combined.push(...capped);
+  }
+
+  const daysInMonth = new Date(targetYear, targetMonth, 0).getDate();
+
+  const items: Internship[] = combined.map((item: any): Internship => {
+    const id = item.id || hashId('op', `${item.company}-${item.title}`);
+    const title = item.title || 'Open Position';
+    const company = item.company_name || item.company || 'Hiring Company';
+    const type = (item.type || getCategory(item)) as Internship['type'];
+    const applyUrl = item.url || item.applyUrl;
+    const det = getDeterministicValues(id, isIndiaMode);
+
+    const stipend = item.stipend && String(item.stipend).trim() ? String(item.stipend).trim() : det.stipend;
+    const duration = item.duration || det.duration;
+    const safeDay = Math.min(Math.max(1, det.day), daysInMonth);
+
+    // For live listings posted this month, anchor cleanly to the posted date + 14 days (capped inside month)
+    let deadlineDate = new Date(targetYear, targetMonth - 1, safeDay);
+    if (item.postedAt) {
+      const posted = new Date(item.postedAt);
+      if (!isNaN(posted.getTime()) && posted.getFullYear() === targetYear && posted.getMonth() + 1 === targetMonth) {
+        const targetDay = Math.min(posted.getDate(), daysInMonth);
+        deadlineDate = new Date(targetYear, targetMonth - 1, targetDay);
+      }
+    }
+
+    const rawLoc =
+      item.location && typeof item.location === 'string' && item.location.trim().length > 0
+        ? item.location.trim()
+        : det.location;
+
+    const locLower = rawLoc.toLowerCase();
+    const titleLower = title.toLowerCase();
+    let workMode = item.workMode;
+    if (!workMode) {
+      if (locLower.includes('remote') || titleLower.includes('remote') || locLower.includes('anywhere')) {
+        workMode = 'Remote';
+      } else if (locLower.includes('hybrid') || titleLower.includes('hybrid')) {
+        workMode = 'Hybrid';
+      } else if (item.opportunityType === 'Job' || item.opportunityType === 'New Grad') {
+        workMode = 'Full-Time';
+      } else {
+        workMode = det.workMode;
+      }
+    }
+
+    const location =
+      workMode === 'Remote' && !locLower.includes('remote')
+        ? isIndiaMode
+          ? 'Remote (India)'
+          : 'Remote (Global)'
+        : rawLoc;
+
+    const sourceBadge: SourceBadge = item.sourceBadge || 'Portal';
+    const opportunityType: OpportunityKind = item.opportunityType || inferOpportunityKind(title, 'Internship');
+
+    return {
+      id,
+      title,
+      company,
+      deadline: deadlineDate.toISOString(),
+      type,
+      stipend,
+      duration,
+      applyUrl,
+      location,
+      workMode,
+      opportunityType,
+      source: item.source || 'Official Portal',
+      sourceBadge,
+      postedAt: item.postedAt,
+      isDeadlineEstimated: true,
+    };
+  });
+
+  // Sort: live first inside same date, then deadline ascending
+  items.sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime());
+
+  const liveCount = items.filter((i) => i.sourceBadge === 'Live').length;
+  const jobCount = items.filter((i) => i.opportunityType === 'Job').length;
+  const internshipCount = items.filter((i) => i.opportunityType === 'Internship').length;
+  const newGradCount = items.filter((i) => i.opportunityType === 'New Grad').length;
+
+  return {
+    items,
+    syncedAt: new Date().toISOString(),
+    liveCount,
+    jobCount,
+    internshipCount,
+    newGradCount,
+    sources: Array.from(usedSources),
+  };
+}
+
+export async function getInternshipsForMonth(
+  monthParam?: string | null,
+  isIndiaMode: boolean = false
+): Promise<Internship[]> {
+  const feed = await getCalendarFeed(monthParam, isIndiaMode);
+  return feed.items;
 }

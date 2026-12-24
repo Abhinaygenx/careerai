@@ -4,26 +4,26 @@ import { getSiteUrl } from '@/lib/siteConfig';
 const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
-  title: 'Internship Calendar 2026–2027 — Computer Science & Tech Deadlines',
+  title: 'Job Calendar 2026–2027 — Live Jobs, Internships & New Grad Roles',
   description:
-    'Track Computer Science, software engineering, AI/ML, and off-campus internship deadlines in India and globally on careerstart.in. Direct company career links, durations & calendar sync.',
+    'Track live jobs, internships, and new-grad roles in India and globally on the careerstart.in Job Calendar. Filter by Remote/Tech/Finance/Design, save openings, download .ics reminders & tailor your resume in one click.',
   keywords: [
+    'job calendar',
+    'job and internship calendar',
+    'live jobs and internships India',
     'internship opportunities for computer science students',
-    'computer science internships India',
+    'new grad jobs India',
+    'remote tech jobs calendar',
     'internship calendar 2026',
-    'internship calendar 2027',
-    'tech internships India',
-    'software engineering internship deadlines',
-    'off-campus internships India',
-    'careerstart.in internships',
+    'careerstart.in job calendar',
   ].join(', '),
   alternates: {
     canonical: `${siteUrl}/internships/calendar`,
   },
   openGraph: {
-    title: 'Internship Calendar 2026–2027 — CS & Tech Deadlines | careerstart.in',
+    title: 'Job Calendar 2026–2027 — Jobs, Internships & New Grad | careerstart.in',
     description:
-      'Track Computer Science, SWE, AI/ML & off-campus internship deadlines in India and globally with direct career portal links.',
+      'Interactive calendar & list tracker for live jobs, internships, and new-grad roles in India and globally with .ics reminders and AI CV tailoring.',
     url: `${siteUrl}/internships/calendar`,
     siteName: 'careerstart.in',
     type: 'website',
@@ -31,9 +31,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Internship Calendar 2026–2027 | careerstart.in',
+    title: 'Job Calendar 2026–2027 | careerstart.in',
     description:
-      'Track upcoming CS & tech internship deadlines in India and globally on careerstart.in.',
+      'Track live jobs, internships & new-grad openings with filters, bookmarks, .ics downloads & AI CV tailoring.',
   },
 };
 
@@ -42,10 +42,11 @@ const calendarJsonLd = {
   '@graph': [
     {
       '@type': 'CollectionPage',
-      name: 'careerstart.in Internship Calendar 2026–2027',
+      name: 'careerstart.in Job Calendar 2026–2027',
+      alternateName: 'Internship Calendar',
       url: `${siteUrl}/internships/calendar`,
       description:
-        'Monthly calendar tracking computer science, software engineering, data science, finance, design, and marketing internship deadlines with official application links.',
+        'Interactive calendar and list view tracking live jobs, internships, and new-grad opportunities across tech, finance, design, and marketing in India and globally.',
       isPartOf: { '@id': `${siteUrl}/#website` },
       publisher: { '@id': `${siteUrl}/#organization` },
     },
@@ -53,35 +54,14 @@ const calendarJsonLd = {
       '@type': 'BreadcrumbList',
       itemListElement: [
         { '@type': 'ListItem', position: 1, name: 'Home', item: siteUrl },
-        { '@type': 'ListItem', position: 2, name: 'Internships', item: `${siteUrl}/internships` },
-        { '@type': 'ListItem', position: 3, name: 'Calendar', item: `${siteUrl}/internships/calendar` },
-      ],
-    },
-    {
-      '@type': 'FAQPage',
-      mainEntity: [
-        {
-          '@type': 'Question',
-          name: 'Where can computer science students track internship deadlines in India?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Computer science students can browse upcoming software engineering, AI/ML, frontend, backend, and data science internship deadlines on the careerstart.in Internship Calendar and CS Internships hub with direct official company career links.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: 'How should CS students prepare before applying to tech internships?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Test your resume on careerstart.in/ats-checker to aim for an 80+ ATS score, tailor role bullets in the AI Job Search Suite, and rehearse technical and behavioral rounds in AI Mock Interviews.',
-          },
-        },
+        { '@type': 'ListItem', position: 2, name: 'Internships & Jobs', item: `${siteUrl}/internships` },
+        { '@type': 'ListItem', position: 3, name: 'Job Calendar', item: `${siteUrl}/internships/calendar` },
       ],
     },
   ],
 };
 
-export default function InternshipCalendarLayout({
+export default function JobCalendarLayout({
   children,
 }: {
   children: React.ReactNode;

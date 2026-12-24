@@ -112,7 +112,7 @@ export default function Header() {
                                 </div>
                             </div>
                             <Link href="/internships/calendar" className={styles.navLinkHighlight}>
-                                Internship Calendar
+                                Job Calendar
                             </Link>
                             <Link href="/pricing" className={styles.navLink}>Pricing</Link>
                             <Link href="/colleges" className={styles.navLink}>My Colleges</Link>
@@ -227,7 +227,7 @@ export default function Header() {
                         </Link>
                         <div className={styles.mobileDivider} />
                         <Link href="/internships/calendar" className={styles.mobileNavLink} onClick={closeMobileMenu}>
-                            <span><CalendarDays size={17} strokeWidth={1.75} /></span> Internship Calendar
+                            <span><CalendarDays size={17} strokeWidth={1.75} /></span> Job Calendar
                         </Link>
                         <div className={styles.mobileDivider} />
                         <Link href="/pricing" className={styles.mobileNavLink} onClick={closeMobileMenu}>

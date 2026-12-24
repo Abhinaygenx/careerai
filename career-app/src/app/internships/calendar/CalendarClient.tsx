@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Internship, OpportunityKind } from '@/lib/internships';
+import FilterDropdown, { DropdownOption } from './FilterDropdown';
 import styles from './JobCalendar.module.css';
 
 type SavedStatus = 'Saved' | 'Applied' | 'Interview';
@@ -171,6 +172,7 @@ export default function CalendarClient({
     return 'All';
   });
   const [locationFilter, setLocationFilter] = useState<string>(() => searchParams.get('loc') || 'All');
+  const [sourceFilter, setSourceFilter] = useState<string>(() => searchParams.get('src') || 'All');
   const [searchQuery, setSearchQuery] = useState<string>(() => searchParams.get('q') || '');
   const [sortBy, setSortBy] = useState<SortOption>('live-first');
   const [viewMode, setViewMode] = useState<'calendar' | 'list'>(() => {
@@ -336,13 +338,14 @@ export default function CalendarClient({
   const formatMonthParam = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 
-  const fetchMonth = async (targetDate: Date, india: boolean) => {
+  const fetchMonth = async (targetDate: Date, india: boolean, forceRefresh = false) => {
     setLoading(true);
     const m = formatMonthParam(targetDate);
     try {
-      const res = await fetch(`/api/internships?month=${m}&india=${india}&meta=1`, {
-        cache: 'no-store',
-      });
+      const res = await fetch(
+        `/api/internships?month=${m}&india=${india}&meta=1${forceRefresh ? '&refresh=1' : ''}`,
+        { cache: 'no-store' }
+      );
       if (!res.ok) throw new Error('Feed error');
       const data = await res.json();
       const nextItems = Array.isArray(data) ? data : data.items || [];
@@ -398,6 +401,7 @@ export default function CalendarClient({
     if (categoryFilter !== 'All') params.set('cat', categoryFilter);
     if (workModeFilter !== 'All') params.set('mode', workModeFilter);
     if (locationFilter !== 'All') params.set('loc', locationFilter);
+    if (sourceFilter !== 'All') params.set('src', sourceFilter);
     if (searchQuery.trim()) params.set('q', searchQuery.trim());
     params.set('view', viewMode);
     const shareUrl = `${window.location.origin}${pathname}?${params.toString()}`;
@@ -409,28 +413,91 @@ export default function CalendarClient({
     }
   };
 
-  const uniqueLocations = useMemo(() => {
-    const set = new Set<string>();
-    items.forEach((i) => {
-      if (i.location) {
-        const clean = i.location.split(',')[0].trim();
-        if (clean) set.add(clean);
+  const activeItems = useMemo(() => {
+    const nowLocal = new Date();
+    const startOfTodayLocal = new Date(
+      nowLocal.getFullYear(),
+      nowLocal.getMonth(),
+      nowLocal.getDate()
+    ).getTime();
+    return items.filter((item) => {
+      const d = new Date(item.deadline);
+      if (!isNaN(d.getTime())) {
+        const itemDayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        if (itemDayStart < startOfTodayLocal) return false;
       }
+      return true;
     });
-    return ['All', ...Array.from(set).sort()];
   }, [items]);
 
+  const categoryOptions: DropdownOption[] = useMemo(() => {
+    const countCat = (c: string) => activeItems.filter((i) => i.type === c).length;
+    return [
+      { value: 'All', label: 'All Categories', count: activeItems.length },
+      { value: 'Tech', label: 'Tech', count: countCat('Tech') },
+      { value: 'Finance', label: 'Finance', count: countCat('Finance') },
+      { value: 'Design', label: 'Design', count: countCat('Design') },
+      { value: 'Marketing', label: 'Marketing', count: countCat('Marketing') },
+    ];
+  }, [activeItems]);
+
+  const workModeOptions: DropdownOption[] = useMemo(() => {
+    const countMode = (m: string) => activeItems.filter((i) => i.workMode === m).length;
+    return [
+      { value: 'All', label: 'All Work Modes', count: activeItems.length },
+      { value: 'Remote', label: 'Remote', count: countMode('Remote') },
+      { value: 'Hybrid', label: 'Hybrid', count: countMode('Hybrid') },
+      { value: 'In-Office', label: 'In-Office', count: countMode('In-Office') },
+      { value: 'Full-Time', label: 'Full-Time', count: countMode('Full-Time') },
+    ];
+  }, [activeItems]);
+
+  const locationOptions: DropdownOption[] = useMemo(() => {
+    const countsByLoc = new Map<string, number>();
+    activeItems.forEach((i) => {
+      if (i.location) {
+        const clean = i.location.split(',')[0].trim();
+        if (clean) countsByLoc.set(clean, (countsByLoc.get(clean) || 0) + 1);
+      }
+    });
+    const sorted = Array.from(countsByLoc.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    return [
+      { value: 'All', label: 'All Locations', count: activeItems.length },
+      ...sorted.map(([loc, count]) => ({ value: loc, label: loc, count })),
+    ];
+  }, [activeItems]);
+
+  const sourceOptions: DropdownOption[] = useMemo(() => {
+    const countsBySrc = new Map<string, number>();
+    activeItems.forEach((i) => {
+      const s = i.source || 'Official Portal';
+      countsBySrc.set(s, (countsBySrc.get(s) || 0) + 1);
+    });
+    const sorted = Array.from(countsBySrc.entries()).sort((a, b) => b[1] - a[1]);
+    return [
+      { value: 'All', label: 'All Sources', count: activeItems.length },
+      ...sorted.map(([src, count]) => ({ value: src, label: src, count })),
+    ];
+  }, [activeItems]);
+
+  const sortOptions: DropdownOption[] = [
+    { value: 'live-first', label: 'Live First' },
+    { value: 'date', label: 'By Date' },
+    { value: 'remote-first', label: 'Remote First' },
+    { value: 'company', label: 'Company A–Z' },
+  ];
+
   const counts = useMemo(() => {
-    const job = items.filter((i) => i.opportunityType === 'Job').length;
-    const intern = items.filter((i) => (i.opportunityType || 'Internship') === 'Internship').length;
-    const newGrad = items.filter((i) => i.opportunityType === 'New Grad').length;
-    const saved = items.filter((i) => Boolean(savedMap[i.id])).length;
-    return { all: items.length, job, intern, newGrad, saved };
-  }, [items, savedMap]);
+    const job = activeItems.filter((i) => i.opportunityType === 'Job').length;
+    const intern = activeItems.filter((i) => (i.opportunityType || 'Internship') === 'Internship').length;
+    const newGrad = activeItems.filter((i) => i.opportunityType === 'New Grad').length;
+    const saved = activeItems.filter((i) => Boolean(savedMap[i.id])).length;
+    return { all: activeItems.length, job, intern, newGrad, saved };
+  }, [activeItems, savedMap]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = items.filter((item) => {
+    const list = activeItems.filter((item) => {
       const kind: OpportunityKind = item.opportunityType || 'Internship';
       if (kindFilter === 'Saved' && !savedMap[item.id]) return false;
       if (kindFilter !== 'All' && kindFilter !== 'Saved' && kind !== kindFilter) return false;
@@ -440,6 +507,9 @@ export default function CalendarClient({
         locationFilter !== 'All' &&
         !(item.location || '').toLowerCase().includes(locationFilter.toLowerCase())
       ) {
+        return false;
+      }
+      if (sourceFilter !== 'All' && (item.source || 'Official Portal') !== sourceFilter) {
         return false;
       }
       if (q) {
@@ -464,7 +534,7 @@ export default function CalendarClient({
       return new Date(a.deadline).getTime() - new Date(b.deadline).getTime();
     });
     return list;
-  }, [items, kindFilter, categoryFilter, workModeFilter, locationFilter, searchQuery, sortBy, savedMap]);
+  }, [activeItems, kindFilter, categoryFilter, workModeFilter, locationFilter, sourceFilter, searchQuery, sortBy, savedMap]);
 
   const remoteCount = useMemo(
     () => filteredItems.filter((i) => i.workMode === 'Remote').length,
@@ -607,7 +677,9 @@ export default function CalendarClient({
             </span>
             <span className={styles.syncedText}>
               Synced {formatSyncedTime(syncedAt)}
-              {sources.length > 0 ? ` · ${sources.slice(0, 3).join(', ')}` : ''}
+              {sources.length > 0
+                ? ` · ${sources.slice(0, 4).join(', ')}${sources.length > 4 ? ` +${sources.length - 4} more` : ''}`
+                : ''}
             </span>
           </div>
           <h1 className={styles.title}>Job Calendar</h1>
@@ -636,7 +708,7 @@ export default function CalendarClient({
           <button
             type="button"
             className={styles.iconActionBtn}
-            onClick={() => fetchMonth(currentDate, isIndiaMode)}
+            onClick={() => fetchMonth(currentDate, isIndiaMode, true)}
             disabled={loading}
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh
@@ -728,56 +800,56 @@ export default function CalendarClient({
             />
           </div>
 
-          <select
-            className={styles.select}
+          <FilterDropdown
             value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value as CategoryFilter)}
-            aria-label="Filter by category"
-          >
-            <option value="All">All Categories</option>
-            <option value="Tech">Tech</option>
-            <option value="Finance">Finance</option>
-            <option value="Design">Design</option>
-            <option value="Marketing">Marketing</option>
-          </select>
+            onChange={(v) => {
+              setCategoryFilter(v as CategoryFilter);
+              setVisibleCount(24);
+            }}
+            options={categoryOptions}
+            ariaLabel="Filter by category"
+          />
 
-          <select
-            className={styles.select}
+          <FilterDropdown
             value={workModeFilter}
-            onChange={(e) => setWorkModeFilter(e.target.value as WorkModeFilter)}
-            aria-label="Filter by work mode"
-          >
-            <option value="All">All Work Modes</option>
-            <option value="Remote">Remote</option>
-            <option value="Hybrid">Hybrid</option>
-            <option value="In-Office">In-Office</option>
-            <option value="Full-Time">Full-Time</option>
-          </select>
+            onChange={(v) => {
+              setWorkModeFilter(v as WorkModeFilter);
+              setVisibleCount(24);
+            }}
+            options={workModeOptions}
+            ariaLabel="Filter by work mode"
+          />
 
-          <select
-            className={styles.select}
+          <FilterDropdown
             value={locationFilter}
-            onChange={(e) => setLocationFilter(e.target.value)}
-            aria-label="Filter by location"
-          >
-            {uniqueLocations.map((loc) => (
-              <option key={loc} value={loc}>
-                {loc === 'All' ? 'All Locations' : loc}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => {
+              setLocationFilter(v);
+              setVisibleCount(24);
+            }}
+            options={locationOptions}
+            ariaLabel="Filter by location"
+            searchable
+            searchPlaceholder="Search city or country..."
+          />
 
-          <select
-            className={styles.select}
+          <FilterDropdown
+            value={sourceFilter}
+            onChange={(v) => {
+              setSourceFilter(v);
+              setVisibleCount(24);
+            }}
+            options={sourceOptions}
+            ariaLabel="Filter by source"
+            searchable
+            searchPlaceholder="Search source..."
+          />
+
+          <FilterDropdown
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortOption)}
-            aria-label="Sort listings"
-          >
-            <option value="live-first">Live First</option>
-            <option value="date">By Date</option>
-            <option value="remote-first">Remote First</option>
-            <option value="company">Company A–Z</option>
-          </select>
+            onChange={(v) => setSortBy(v as SortOption)}
+            options={sortOptions}
+            ariaLabel="Sort listings"
+          />
         </div>
       </section>
 
@@ -816,15 +888,19 @@ export default function CalendarClient({
             ))}
             {Array.from({ length: daysInMonth }).map((_, idx) => {
               const day = idx + 1;
-              const list = itemsByDay[day] || [];
+              const cellDate = new Date(year, monthIdx, day);
+              const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+              const isPastDay = cellDate < todayStart;
+              const list = isPastDay ? [] : itemsByDay[day] || [];
               const isToday = isCurrentMonth && today.getDate() === day;
               return (
                 <button
                   key={day}
                   type="button"
-                  className={`${styles.dayCell} ${isToday ? styles.dayCellToday : ''}`}
+                  disabled={isPastDay}
+                  className={`${styles.dayCell} ${isToday ? styles.dayCellToday : ''} ${isPastDay ? styles.dayCellPast : ''}`}
                   onClick={() => {
-                    if (list.length > 0) {
+                    if (!isPastDay && list.length > 0) {
                       setSelectedDay(day);
                       setModalSearch('');
                     }
@@ -863,6 +939,7 @@ export default function CalendarClient({
               setCategoryFilter('All');
               setWorkModeFilter('All');
               setLocationFilter('All');
+              setSourceFilter('All');
               setSearchQuery('');
             }}
           >
@@ -935,9 +1012,8 @@ export default function CalendarClient({
       {/* Toast */}
       {toast && (
         <div
-          className={`${styles.toast} ${
-            toast.type === 'success' ? styles.toastSuccess : toast.type === 'error' ? styles.toastError : ''
-          }`}
+          className={`${styles.toast} ${toast.type === 'success' ? styles.toastSuccess : toast.type === 'error' ? styles.toastError : ''
+            }`}
           role="status"
         >
           {toast.text}

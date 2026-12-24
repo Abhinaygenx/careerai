@@ -4,14 +4,14 @@ import { getSiteUrl } from '@/lib/siteConfig';
 const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
-  title: 'AI Cover Letter Generator — Custom Cover Letters in Seconds | careerstart.in',
+  title: 'AI Cover Letter Generator — Custom Cover Letters in Seconds',
   description: 'Generate personalized, job-specific cover letters tailored to each job description using AI on careerstart.in.',
   keywords: 'AI cover letter generator, free cover letter builder, cover letter AI, tailored cover letters',
   alternates: {
     canonical: `${siteUrl}/cover-letter`,
   },
   openGraph: {
-    title: 'AI Cover Letter Generator — Custom Cover Letters in Seconds | careerstart.in',
+    title: 'AI Cover Letter Generator — Custom Cover Letters in Seconds',
     description: 'Generate tailored cover letters for any job application in seconds.',
     url: `${siteUrl}/cover-letter`,
     siteName: 'careerstart.in',

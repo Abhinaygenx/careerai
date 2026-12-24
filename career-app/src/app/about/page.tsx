@@ -264,6 +264,7 @@ export default function AboutPage() {
                 Instead of opaque paywalls or bloated advice, careerstart.in focuses on clear
                 diagnostics — showing candidates their exact ATS score, missing job keywords,
                 formatting bottlenecks, and actionable next steps grounded in their real experience.
+                careerstart.in is an independent Indian platform and is not affiliated with SAS CareerStart.
               </p>
             </div>
 

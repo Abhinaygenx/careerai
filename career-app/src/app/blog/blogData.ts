@@ -25,6 +25,171 @@ export interface BlogSection {
 
 export const blogPosts: BlogPost[] = [
   {
+    slug: 'computer-science-internships-india-2026',
+    title: 'Internship Opportunities for Computer Science Students in India (2026–2027)',
+    description:
+      'Complete guide to Computer Science internship opportunities in India and remote for 2026–2027 — SWE, AI/ML, full-stack, and cloud tracks, application timelines, and how to apply through careerstart.in.',
+    keywords: [
+      'internship opportunities for computer science students',
+      'computer science internships India',
+      'CS internships 2026',
+      'CS internships 2027',
+      'software engineering internship India',
+      'AI ML internship India',
+      'careerstart.in internships',
+    ],
+    publishedAt: '2026-12-24',
+    updatedAt: '2026-12-24',
+    readTime: 8,
+    category: 'Internships',
+    categoryColor: 'blue',
+    author: 'Abhinay Kumar Yadav',
+    authorRole: 'Founder, careerstart.in',
+    content: [
+      {
+        type: 'intro',
+        text: 'Landing a Computer Science internship in India comes down to three things: applying early on the right tracks, clearing automated ATS screening with strong project proof, and staying consistent across deadlines. This guide maps the main CS internship opportunities for 2026–2027 and how careerstart.in helps you track and prepare for them.',
+      },
+      { type: 'h2', text: 'Main CS Internship Tracks Available in 2026–2027' },
+      {
+        type: 'ul',
+        items: [
+          'Software Engineering (SWE): Core DSA, C++/Java/Python, Git, REST APIs, and problem solving at product companies, SaaS startups, and MNC tech centers.',
+          'Frontend & Full-Stack Web: JavaScript, TypeScript, React, Next.js, Node.js, and SQL for web applications and early-stage product teams.',
+          'Backend, Cloud & DevOps: API design, PostgreSQL/Redis, Docker, CI/CD, and AWS/GCP fundamentals.',
+          'AI / ML & Data Science: Python, Pandas, Scikit-learn, PyTorch, SQL, evaluation metrics, and practical LLM/RAG apps.',
+          'Cybersecurity & QA Automation: Linux, networking, OWASP basics, and automated testing (Playwright/Selenium).',
+        ],
+      },
+      { type: 'h2', text: 'Where Computer Science Students Should Apply' },
+      {
+        type: 'ol',
+        items: [
+          'Direct Company Career Portals: Browse curated official portals for Google India, Microsoft India, Amazon India, Flipkart, Razorpay, and more inside careerstart.in/internships.',
+          'Monthly Deadline Tracking: Use the careerstart.in Internship Calendar (/internships/calendar?india=true) to track upcoming India and global tech deadlines in one place.',
+          'Campus & Startup Boards: Combine official portals with Internshala, Naukri, Unstop, LinkedIn Jobs, and GitHub-hosted internship trackers.',
+        ],
+      },
+      { type: 'h2', text: 'When CS Internship Applications Open' },
+      {
+        type: 'ul',
+        items: [
+          'MNC & Big Tech Summer Programs: Typically open 6 to 9 months ahead (August–November).',
+          'Winter / 6-Month Semester Internships: Usually recruit between September and December.',
+          'Startups & Remote Engineering Teams: Hire year-round on rolling schedules whenever projects need builders.',
+        ],
+      },
+      {
+        type: 'callout',
+        text: 'Before Submitting Any Internship Application: Score your resume free on careerstart.in/ats-checker (target 75–85+), then use the AI Job Search Suite (/job-search) to tailor project bullets truthfully to each job description.',
+      },
+      {
+        type: 'cta',
+        text: 'Browse CS Internships & Deadline Calendar',
+        ctaHref: '/internships',
+      },
+      {
+        type: 'faq',
+        faqs: [
+          {
+            q: 'Can second-year or third-year CS students apply for off-campus internships?',
+            a: 'Yes. Third-year students are the primary target for summer SWE programs, while strong second-year students with deployed web, mobile, or open-source projects regularly land startup and research internships.',
+          },
+          {
+            q: 'How does careerstart.in help CS students get shortlisted?',
+            a: 'careerstart.in combines the CS Internships hub and deadline calendar with a free 5-layer ATS score checker, AI Job Search Suite, resume builder, and mock interview practice — all built by founder Abhinay Kumar Yadav.',
+          },
+          {
+            q: 'Is careerstart.in affiliated with SAS CareerStart?',
+            a: 'No. careerstart.in is an independent Indian AI career platform founded by Abhinay Kumar Yadav and is unrelated to SAS CareerStart.',
+          },
+        ],
+      },
+    ],
+    relatedSlugs: [
+      'off-campus-internship-application-roadmap',
+      'check-ats-score-freshers-india',
+      'free-resume-tester-online',
+    ],
+  },
+  {
+    slug: 'off-campus-internship-application-roadmap',
+    title: 'Off-Campus CS Internship Roadmap: Timeline, Resume & Interviews (2026)',
+    description:
+      'A practical step-by-step off-campus roadmap for computer science students — building proof-of-work projects, clearing ATS screening, cold outreach, and acing technical interviews.',
+    keywords: [
+      'off-campus internship roadmap',
+      'how to get CS internship India',
+      'computer science fresher internship',
+      'tech internship resume tips',
+      'DSA and project preparation',
+    ],
+    publishedAt: '2026-12-24',
+    updatedAt: '2026-12-24',
+    readTime: 7,
+    category: 'Internships',
+    categoryColor: 'green',
+    author: 'Abhinay Kumar Yadav',
+    authorRole: 'Founder, careerstart.in',
+    content: [
+      {
+        type: 'intro',
+        text: 'Most off-campus internship advice is vague ("do DSA and build projects"). Here is a concrete 4-phase roadmap that turns skills into real interview callbacks for computer science students.',
+      },
+      { type: 'h2', text: 'Phase 1: Build 2–3 High-Signal Projects' },
+      {
+        type: 'ul',
+        items: [
+          'Ship projects that solve a real workflow problem and deploy them publicly with clean READMEs and live links.',
+          'Quantify concrete details: API latency, user counts, dataset size, test coverage, or time saved.',
+          'Include the exact stack keywords recruiters search for (TypeScript, React, Next.js, Python, PostgreSQL, Docker, AWS).',
+        ],
+      },
+      { type: 'h2', text: 'Phase 2: Make Your 1-Page Resume ATS-Safe' },
+      {
+        type: 'p',
+        text: 'Use a clean single-column layout without sidebars, tables, or skill bars. Run it through the careerstart.in free ATS Score Checker (/ats-checker) and fix weak action verbs, missing keywords, and formatting issues before applying anywhere.',
+      },
+      { type: 'h2', text: 'Phase 3: Apply Early & Track Deadlines Systematically' },
+      {
+        type: 'ol',
+        items: [
+          'Check careerstart.in/internships/calendar?india=true weekly so you never miss short application windows.',
+          'Evaluate each posting inside the AI Job Search Suite (/job-search) to tailor truthful highlights quickly.',
+          'Send concise, value-first referral requests to engineers or alumni referencing a specific deployed project.',
+        ],
+      },
+      { type: 'h2', text: 'Phase 4: Convert Interviews With Timed Practice' },
+      {
+        type: 'p',
+        text: 'Practice core DSA patterns (arrays, hashing, trees, graphs, DP basics) alongside explaining your project trade-offs clearly. Run 3–5 full practice sessions in careerstart.in/mock-interview before live rounds.',
+      },
+      {
+        type: 'cta',
+        text: 'Open the CS Internships Hub',
+        ctaHref: '/internships',
+      },
+      {
+        type: 'faq',
+        faqs: [
+          {
+            q: 'Do off-campus internships require referrals?',
+            a: 'Referrals improve visibility at larger companies, but strong resumes that apply early through official career portals — especially with live project links — still convert well at startups and mid-size teams.',
+          },
+          {
+            q: 'Should CS students keep one resume for both SWE and ML internships?',
+            a: 'No. Maintain two focused 1-page variants: one emphasizing full-stack/backend systems for SWE roles, and another highlighting Python, data pipelines, and model evaluation for AI/ML roles.',
+          },
+        ],
+      },
+    ],
+    relatedSlugs: [
+      'computer-science-internships-india-2026',
+      'ats-friendly-resume-format-2026',
+      'mock-interview-tips',
+    ],
+  },
+  {
     slug: 'free-resume-tester-online',
     title: 'Free Resume Tester Online: Score Your Resume in 60 Seconds (2026)',
     description:

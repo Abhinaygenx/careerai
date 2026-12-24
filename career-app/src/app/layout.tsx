@@ -96,8 +96,18 @@ const siteJsonLd = {
       name: "careerstart.in",
       alternateName: ["careerstart", "career start"],
       url: siteUrl,
+      disambiguatingDescription:
+        "Independent Indian AI career platform founded by Abhinay Kumar Yadav, offering a free ATS score checker, resume tester, CV screening tool, AI job search suite, mock interviews, and CS internship resources. Unrelated to SAS CareerStart.",
       description:
-        "AI-powered career platform offering a free ATS score checker, resume tester, CV screening tool, AI job search suite, mock interviews, and internship calendar for students and job seekers in India.",
+        "AI-powered career platform offering a free ATS score checker, resume tester, CV screening tool, computer science internship calendar, AI job search suite, and mock interviews for students and job seekers in India.",
+      knowsAbout: [
+        "ATS Score Checker",
+        "Resume Tester",
+        "CV Screening Tool",
+        "Computer Science Internships in India",
+        "AI Job Search",
+        "Mock Interview Preparation",
+      ],
       founder: {
         "@id": `${siteUrl}/#founder`,
       },

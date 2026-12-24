@@ -183,9 +183,9 @@ export default function BlogSection() {
         >
           <span style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>Quick links:</span>
           {[
+            { label: 'CS Internships', href: '/internships' },
             { label: 'Free ATS Checker', href: '/ats-checker' },
             { label: 'AI Job Search Suite', href: '/job-search' },
-            { label: 'ATS Format 2026', href: '/blog/ats-friendly-resume-format-2026' },
             { label: 'All Resources', href: '/resources' },
             { label: 'About & Founder', href: '/about' },
           ].map((link) => (

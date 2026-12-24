@@ -4,7 +4,7 @@ import { getSiteUrl } from '@/lib/siteConfig';
 const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
-  title: 'Pricing Plans — Affordable Career Intelligence Tools | careerstart.in',
+  title: 'Pricing Plans — Affordable Career Tools',
   description: 'Explore simple, affordable pricing plans for careerstart.in AI tools. Free ATS score checks, unlimited resume enhancements, and interview practice.',
   keywords: 'careerstart pricing, ATS checker price, AI career tools plans',
   alternates: {

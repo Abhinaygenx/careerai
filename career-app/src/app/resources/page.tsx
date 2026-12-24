@@ -88,11 +88,11 @@ const tools = [
   },
   {
     icon: CalendarDays,
-    title: 'Internship Calendar',
+    title: 'CS Internships & Deadline Calendar',
     description:
-      'Stay ahead of upcoming internship openings and application deadlines across top companies.',
-    cta: 'View Calendar',
-    href: '/internships/calendar',
+      'Explore computer science internship tracks, official company career portals, and monthly India/global deadlines.',
+    cta: 'Explore Internships',
+    href: '/internships',
     badge: 'UPDATED DAILY',
     color: '#4DA3FF',
   },

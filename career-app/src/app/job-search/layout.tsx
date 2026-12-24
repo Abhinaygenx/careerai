@@ -4,7 +4,7 @@ import { getSiteUrl } from '@/lib/siteConfig';
 const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
-  title: 'AI Job Search Suite — Evaluate, Tailor, Rank & Track | careerstart.in',
+  title: 'AI Job Search Suite — Evaluate, Tailor, Rank & Track',
   description:
     'Run the full ai-job-search workflow directly in your browser: security-gated job evaluation, Drafter-Reviewer tailored CV & cover letter generation, ATS check, batch ranking, STAR interview prep, upskill heatmap, and offline application tracker.',
   keywords:
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
     canonical: `${siteUrl}/job-search`,
   },
   openGraph: {
-    title: 'AI Job Search Suite — Evaluate, Tailor, Rank & Track | careerstart.in',
+    title: 'AI Job Search Suite — Evaluate, Tailor, Rank & Track',
     description:
       'Security-gated job evaluation, Drafter-Reviewer CV tailoring, batch ranking, interview prep, upskill heatmap, and pipeline tracker.',
     url: `${siteUrl}/job-search`,

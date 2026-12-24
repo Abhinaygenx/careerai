@@ -30,8 +30,18 @@ export default function FilterDropdown({
   searchPlaceholder = 'Filter options...',
 }: FilterDropdownProps) {
   const [open, setOpen] = useState(false);
+  const [openUp, setOpenUp] = useState(false);
   const [query, setQuery] = useState('');
   const wrapRef = useRef<HTMLDivElement>(null);
+
+  const handleToggle = () => {
+    if (!open && wrapRef.current && typeof window !== 'undefined') {
+      const rect = wrapRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      setOpenUp(spaceBelow < 270 && rect.top > 260);
+    }
+    setOpen((prev) => !prev);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -68,7 +78,7 @@ export default function FilterDropdown({
       <button
         type="button"
         className={`${styles.dropdownTrigger} ${open ? styles.dropdownTriggerOpen : ''}`}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={handleToggle}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}
@@ -83,7 +93,11 @@ export default function FilterDropdown({
       </button>
 
       {open && (
-        <div className={styles.dropdownMenu} role="listbox" aria-label={ariaLabel}>
+        <div
+          className={`${styles.dropdownMenu} ${openUp ? styles.dropdownMenuUp : ''}`}
+          role="listbox"
+          aria-label={ariaLabel}
+        >
           {searchable && (
             <div className={styles.dropdownSearchWrap}>
               <Search size={13} className={styles.dropdownSearchIcon} />

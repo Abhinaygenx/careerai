@@ -496,3 +496,38 @@ html.job-search-dark-scroll::-webkit-scrollbar-thumb {
 html.job-search-dark-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(196, 248, 42, 0.55);
 }
+
+/* Refined thin arrowless page scrollbar when browsing Job Calendar */
+@supports not selector(::-webkit-scrollbar) {
+  html.job-calendar-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+  }
+}
+
+html.job-calendar-scroll {
+  scroll-behavior: smooth;
+}
+
+html.job-calendar-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+html.job-calendar-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+html.job-calendar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html.job-calendar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+}
+
+html.job-calendar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(196, 248, 42, 0.5);
+}

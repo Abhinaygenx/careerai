@@ -1,28 +1,27 @@
 {
-  "syncedAt": "2026-12-25T22:16:15.578Z",
-  "totalIndia": 2072,
+  "syncedAt": "2026-12-26T03:37:11.083Z",
+  "totalIndia": 2064,
   "totalGlobal": 3500,
-  "directAtsIndia": 1606,
+  "directAtsIndia": 1600,
   "directAtsGlobal": 3500,
   "companyCount": 76,
   "sourcesIndia": {
     "SmartRecruiters": 352,
-    "Greenhouse": 924,
+    "Greenhouse": 918,
     "Lever": 265,
     "Ashby": 65,
-    "Himalayas": 2,
+    "Himalayas": 3,
     "Arbeitnow": 1,
-    "Jobicy": 1,
-    "RemoteOK": 12,
+    "RemoteOK": 11,
     "Remotive": 7,
     "SpeedyApply": 438,
-    "SimplifyJobs": 5
+    "SimplifyJobs": 4
   },
   "sourcesGlobal": {
+    "Greenhouse": 2505,
     "SmartRecruiters": 337,
-    "Greenhouse": 2506,
-    "Ashby": 572,
+    "Ashby": 573,
     "Lever": 85
   },
-  "durationMs": 2678
+  "durationMs": 7138
 }

@@ -1,0 +1,63 @@
+name: Daily Job Digest
+
+on:
+  schedule:
+    - cron: '0 4 * * *' # Daily at 04:00 UTC (09:30 IST) — runs after sync & dead-link check
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run in dry-run mode without sending emails'
+        required: false
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-job-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: career-app/package-lock.json
+
+      - name: Install dependencies (Prisma + mail client)
+        working-directory: career-app
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate Prisma client
+        working-directory: career-app
+        run: npx prisma generate
+
+      - name: Run Daily Job Digest
+        working-directory: career-app
+        env:
+          NODE_ENV: production
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ALERTS_SIGNING_SECRET: ${{ secrets.ALERTS_SIGNING_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM: ${{ secrets.RESEND_FROM }}
+          EMAIL_USER: ${{ secrets.EMAIL_USER }}
+          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+          NEXT_PUBLIC_SITE_URL: https://careerstart.in
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            node scripts/send-daily-digest.mjs --dry-run
+          else
+            node scripts/send-daily-digest.mjs
+          fi

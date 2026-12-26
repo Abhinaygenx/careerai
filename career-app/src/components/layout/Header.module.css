@@ -251,12 +251,48 @@
     box-shadow: 0 4px 16px var(--accent-glow);
 }
 
+/* Mobile Header Actions (visible <= 1024px) */
+.mobileHeaderActions {
+    display: none;
+    align-items: center;
+    gap: 8px;
+}
+
+.mobileCalendarBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: var(--radius-full);
+    background: var(--accent);
+    color: #0F0F0F;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+    white-space: nowrap;
+    box-shadow: 0 2px 10px var(--accent-glow);
+    transition: background var(--transition-fast), transform var(--transition-fast);
+}
+
+.mobileCalendarBtn:hover,
+.mobileCalendarBtn:active {
+    background: var(--accent-hover);
+    transform: scale(0.98);
+}
+
 /* Mobile Menu Button */
 .mobileMenuBtn {
     display: none;
-    padding: 8px;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
     background: none;
     border: none;
+    border-radius: 10px;
     cursor: pointer;
 }
 
@@ -514,13 +550,25 @@
         display: none;
     }
 
+    .mobileHeaderActions {
+        display: inline-flex;
+    }
+
     .mobileMenuBtn {
-        display: block;
+        display: inline-flex;
     }
 
     /* Enable mobile menu on small screens */
     .mobileMenu {
         display: block;
+    }
+}
+
+@media (max-width: 390px) {
+    .mobileCalendarBtn {
+        padding: 0 10px;
+        font-size: 12px;
+        gap: 5px;
     }
 }
 

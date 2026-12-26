@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyUnsubscribeToken } from '@/lib/alertsToken.mjs';
+import { getAlertsRuntime } from '@/lib/alertsRuntime';
 
 function renderHtml(title: string, message: string, ok: boolean) {
   const badgeColor = ok ? '#15803d' : '#b91c1c';
@@ -29,10 +30,21 @@ function renderHtml(title: string, message: string, ok: boolean) {
 </html>`;
 }
 
-export async function GET(request: NextRequest) {
-  const token = request.nextUrl.searchParams.get('token');
+async function handleUnsubscribe(token: string | null) {
   const payload = verifyUnsubscribeToken(token);
-  if (!payload) {
+  if (!payload || !payload.subId) return { ok: false as const, status: 400 };
+  const runtime = getAlertsRuntime();
+  if (runtime.ready && runtime.store) {
+    await runtime.store.unsubscribe(payload.subId);
+  }
+  // Never log email addresses — only opaque subId
+  console.log('[alerts-unsubscribe]', JSON.stringify({ subId: payload.subId, at: new Date().toISOString() }));
+  return { ok: true as const, status: 200 };
+}
+
+export async function GET(request: NextRequest) {
+  const res = await handleUnsubscribe(request.nextUrl.searchParams.get('token'));
+  if (!res.ok) {
     return new NextResponse(
       renderHtml(
         'Could not verify unsubscribe link',
@@ -42,16 +54,10 @@ export async function GET(request: NextRequest) {
       { status: 400, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
     );
   }
-
-  console.log(
-    '[job-calendar-alert-unsubscribe]',
-    JSON.stringify({ subId: payload.subId, unsubscribedAt: new Date().toISOString() })
-  );
-
   return new NextResponse(
     renderHtml(
       'You are unsubscribed',
-      'Job Calendar email alerts have been turned off for this subscription. You will not receive further alerts unless you opt in again.',
+      'Job Calendar email alerts have been turned off for this subscription. You will not receive further digests unless you opt in again.',
       true
     ),
     { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
@@ -60,14 +66,9 @@ export async function GET(request: NextRequest) {
 
 // RFC 8058 One-Click Unsubscribe support for Gmail / email clients
 export async function POST(request: NextRequest) {
-  const token = request.nextUrl.searchParams.get('token');
-  const payload = verifyUnsubscribeToken(token);
-  if (!payload) {
+  const res = await handleUnsubscribe(request.nextUrl.searchParams.get('token'));
+  if (!res.ok) {
     return NextResponse.json({ error: 'Invalid unsubscribe token' }, { status: 400 });
   }
-  console.log(
-    '[job-calendar-alert-unsubscribe-post]',
-    JSON.stringify({ subId: payload.subId, unsubscribedAt: new Date().toISOString() })
-  );
   return NextResponse.json({ ok: true, unsubscribed: true });
 }

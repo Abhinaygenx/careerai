@@ -1,6 +1,7 @@
 'use client';
 
 import { useAuth } from '../../context/AuthContext';
+import { buildAuthUrl } from '../../lib/safeRedirect.mjs';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useEffect } from 'react';
@@ -12,7 +13,8 @@ export default function ProfilePage() {
 
     useEffect(() => {
         if (!loading && !user) {
-            router.push('/login');
+            const current = typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/profile';
+            router.push(buildAuthUrl('login', current));
         }
     }, [user, loading, router]);
 

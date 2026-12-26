@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../context/AuthContext';
+import { buildAuthUrl } from '../../lib/safeRedirect.mjs';
 import styles from './page.module.css';
 
 interface Resume {
@@ -47,7 +48,8 @@ export default function DashboardPage() {
     // Auth Protection
     useEffect(() => {
         if (!loading && !user) {
-            router.push('/login');
+            const current = typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/dashboard';
+            router.push(buildAuthUrl('login', current));
         }
     }, [user, loading, router]);
 

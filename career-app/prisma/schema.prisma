@@ -83,3 +83,76 @@ model MockInterview {
   startedAt       DateTime?
   completedAt     DateTime?
 }
+
+// ── Job Calendar Daily Digest (additive only — zero changes to existing models) ──
+
+model AlertSubscription {
+  id             String                @id @default(cuid())
+  email          String                @unique
+  confirmed      Boolean               @default(false)
+  confirmedAt    DateTime?
+  active         Boolean               @default(false)
+  unsubscribedAt DateTime?
+  region         String                @default("India")
+  level          String                @default("Interns & 0–1 yr")
+  batch          String?
+  skills         String[]              @default([])
+  city           String?
+  workMode       String                @default("All")
+  // Pending updates from form re-submit — NEVER applied until owner confirms by email (POST button)!
+  pendingPrefs   Json?
+  pendingPrefsAt DateTime?
+  consentedAt    DateTime              @default(now())
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  sentLogs       AlertSentLog[]
+  deliveries     AlertDigestDelivery[]
+
+  @@index([active, confirmed])
+}
+
+model AlertSentLog {
+  id             String            @id @default(cuid())
+  subscriptionId String
+  jobId          String
+  section        String            // "confirmed" | "check_eligibility"
+  runId          String
+  sentAt         DateTime          @default(now())
+  subscription   AlertSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId, jobId])
+  @@index([subscriptionId])
+  @@index([runId])
+}
+
+model AlertDigestRun {
+  id           String    @id @default(cuid())
+  runDate      String    @unique // YYYY-MM-DD (prevents overlapping daily runs from sending duplicates)
+  status       String    @default("running") // "running" | "partial" | "completed" | "failed"
+  lockedAt     DateTime  @default(now())
+  completedAt  DateTime?
+  sentCount    Int       @default(0)
+  skippedCount Int       @default(0)
+  failedCount  Int       @default(0)
+}
+
+model AlertDigestDelivery {
+  id             String            @id @default(cuid())
+  runDate        String
+  subscriptionId String
+  status         String            // "sent" | "skipped" | "failed"
+  attemptedAt    DateTime          @default(now())
+  subscription   AlertSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([runDate, subscriptionId])
+  @@index([runDate, status])
+}
+
+model AlertRateLimit {
+  key         String   @id // SHA-256 hash only (never raw IP or email)
+  windowStart DateTime
+  count       Int      @default(1)
+  expiresAt   DateTime
+
+  @@index([expiresAt])
+}

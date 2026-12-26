@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import AuthLink from '@/components/auth/AuthLink';
 import styles from './Footer.module.css';
 
 export default function Footer() {
@@ -12,9 +13,9 @@ export default function Footer() {
                         Join 50,000+ students who are getting hired faster with careerstart.in
                     </p>
                     <div className={styles.ctaActions}>
-                        <Link href="/signup" className={styles.ctaButton}>
+                        <AuthLink mode="signup" className={styles.ctaButton}>
                             Check Your ATS Score Free
-                        </Link>
+                        </AuthLink>
                         <Link href="/internships/calendar" className={styles.ctaSecondary}>
                             Explore Job Calendar
                         </Link>

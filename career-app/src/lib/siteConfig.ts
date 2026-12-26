@@ -37,3 +37,38 @@ export function getSiteUrl(): string {
 
   return clean;
 }
+
+/**
+ * Returns the base URL for alert email links (confirm, preferences, unsubscribe).
+ * - Production: ALWAYS https://careerstart.in (never localhost).
+ * - Development only: allows http://localhost:* or http://127.0.0.1:* so local testing works end-to-end.
+ */
+export function getAlertSiteUrl(requestOrigin?: string | null): string {
+  if (process.env.NODE_ENV === 'production') {
+    return CANONICAL_SITE_URL;
+  }
+
+  const candidates = [
+    requestOrigin,
+    process.env.NEXT_PUBLIC_SITE_URL,
+    process.env.SITE_URL,
+  ];
+
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const clean = String(candidate).trim().replace(/\/+$/, '');
+    try {
+      const parsed = new URL(clean);
+      if (
+        (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+      ) {
+        return parsed.origin;
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
+
+  return getSiteUrl();
+}

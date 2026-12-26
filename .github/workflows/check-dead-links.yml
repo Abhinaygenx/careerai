@@ -1,0 +1,37 @@
+name: Daily Dead Link Check
+
+on:
+  schedule:
+    - cron: '0 3 * * *' # Daily at 03:00 UTC (08:30 IST)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check-links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Probe active listings for definitively closed URLs
+        run: node career-app/scripts/check-dead-links.mjs
+
+      - name: Commit updated snapshots if dead links were hidden
+        run: |
+          git config user.name "careerstart-bot"
+          git config user.email "bot@careerstart.in"
+          git add career-app/public/data/jobs-india.json career-app/public/data/jobs-global.json career-app/public/data/jobs-meta.json career-app/public/data/jobs-closed.json
+          if git diff --staged --quiet; then
+            echo "No closed links detected."
+          else
+            git commit -m "chore: hide closed/dead job listings ($(date -u '+%Y-%m-%d'))"
+            git push
+          fi

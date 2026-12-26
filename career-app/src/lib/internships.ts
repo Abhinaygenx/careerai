@@ -1,28 +1,52 @@
 import { mockIndiaInternships } from './indiaInternships';
+import {
+  cleanApplyUrl as sharedCleanApplyUrl,
+  getCategory as sharedGetCategory,
+  getSourcePriority as sharedGetSourcePriority,
+  isIndiaEligibleRemote as sharedIsIndiaEligibleRemote,
+  isIndiaLocation as sharedIsIndiaLocation,
+  normalizeJobRecord,
+  normalizeTextForDedupe as sharedNormalizeTextForDedupe,
+  NOT_DISCLOSED,
+  NOT_SPECIFIED,
+} from './jobNormalizer.mjs';
+import type {
+  BatchYear,
+  EmploymentType,
+  ExperienceLevel,
+  OpportunityKind,
+  RawSourceFields,
+  WorkMode,
+} from './jobNormalizer.mjs';
 
-export type OpportunityKind = 'Internship' | 'Job' | 'New Grad';
+export type { BatchYear, EmploymentType, ExperienceLevel, OpportunityKind, RawSourceFields, WorkMode };
 export type SourceBadge = 'Live' | 'Rolling' | 'Portal';
-export type ExperienceLevel = 'Fresher / 0–1 yr' | '1–3 yrs' | '3+ yrs';
-export type BatchYear = '2025' | '2026' | '2027' | '2028';
 
 export interface Internship {
   id: string;
   title: string;
   company: string;
-  deadline: Date | string; // Handle both Date and JSON string serialization
+  deadline?: string | Date | null;
   type: 'Tech' | 'Finance' | 'Design' | 'Marketing';
   stipend: string;
   duration: string;
   applyUrl: string;
   location?: string;
-  workMode?: 'Remote' | 'Full-Time' | 'In-Office' | 'Hybrid';
+  workMode?: WorkMode;
+  employmentType?: EmploymentType;
   opportunityType?: OpportunityKind;
   source?: string;
   sourceBadge?: SourceBadge;
-  postedAt?: string;
+  postedAt?: string | null;
+  firstSeenAt?: string | null;
+  lastVerifiedAt?: string | null;
+  repostedAt?: string | null;
+  repostCount?: number;
   isDeadlineEstimated?: boolean;
   batches?: BatchYear[];
   experienceLevel?: ExperienceLevel;
+  experienceDetail?: string;
+  raw?: RawSourceFields;
 }
 
 export interface CalendarFeedResult {
@@ -599,58 +623,15 @@ function hashId(prefix: string, seed: string): string {
 }
 
 function inferOpportunityKind(title: string, fallback: OpportunityKind = 'Internship'): OpportunityKind {
-  const t = title.toLowerCase();
-  if (t.includes('intern') || t.includes('co-op') || t.includes('coop') || t.includes('trainee')) {
-    return 'Internship';
-  }
-  if (
-    t.includes('new grad') ||
-    t.includes('graduate') ||
-    t.includes('entry level') ||
-    t.includes('entry-level') ||
-    t.includes('fresher') ||
-    t.includes('junior') ||
-    t.includes('associate') ||
-    t.includes('0-1') ||
-    t.includes('0-2')
-  ) {
-    return 'New Grad';
-  }
-  return fallback;
+  return normalizeJobRecord({ id: 'tmp', title, opportunityType: fallback }).opportunityType;
 }
 
 function isIndiaLocation(loc: string): boolean {
-  const cleaned = (loc || '')
-    .toLowerCase()
-    .replace(/\b(in[\s-]?office|in[\s-]?person|sign[\s-]?in|log[\s-]?in|built[\s-]?in)\b/g, ' ');
-  if (/\b(indianapolis|indiana)\b/.test(cleaned)) return false;
-  const indiaKeywords = [
-    'india', 'bengaluru', 'bangalore', 'mumbai', 'pune', 'hyderabad',
-    'noida', 'gurugram', 'gurgaon', 'chennai', 'delhi', 'ncr', 'kolkata',
-    'coimbatore', 'kochi', 'ahmedabad', 'jaipur', 'indore', 'patna',
-    'chandigarh', 'trivandrum', 'thiruvananthapuram', 'bhubaneswar',
-    'nagpur', 'vadodara', 'surat', 'karnataka', 'maharashtra', 'telangana',
-    'tamil nadu', 'uttar pradesh', 'haryana', 'west bengal',
-  ];
-  if (indiaKeywords.some((kw) => cleaned.includes(kw))) return true;
-  // Match explicit uppercase country code suffix like "Bengaluru, IN" or "Remote - IN"
-  return /(?:,\s*|-\s*|\(\s*)IN(?:\s|$|,|\))/.test(loc || '');
+  return sharedIsIndiaLocation(loc);
 }
 
 function isIndiaEligibleRemote(loc: string): boolean {
-  const raw = loc || '';
-  const l = raw.toLowerCase();
-  if (isIndiaLocation(raw)) return true;
-  if (!/\b(remote|worldwide|anywhere|global|wfh|distributed)\b/.test(l)) return false;
-  // Explicitly open worldwide / APAC / Asia
-  if (/\b(worldwide|anywhere|global|apac|asia|south asia|all countries|international)\b/.test(l)) {
-    return true;
-  }
-  // Reject region-locked remote roles (US-Remote, Remote - USA, EMEA, UK, Canada, etc.)
-  const restricted = /\b(us|usa|u\.s\.|united states|us-remote|canada|uk|united kingdom|europe|eu|emea|germany|france|spain|netherlands|poland|ireland|brazil|latam|latin america|mexico|americas|north america|australia|anz|california|texas|new york|nyc|seattle|london|berlin|dublin|toronto|tokyo|japan|singapore|israel)\b/;
-  if (restricted.test(l)) return false;
-  // Plain generic "Remote" (no country restriction)
-  return /^remote(?:\s*\(remote\))?$/i.test(raw.trim());
+  return sharedIsIndiaEligibleRemote(loc);
 }
 
 async function fetchJsonSafe(url: string, timeoutMs = 5500): Promise<any | null> {
@@ -857,49 +838,15 @@ const ASHBY_BOARDS: { slug: string; company: string; indiaHub?: boolean }[] = [
 ];
 
 function cleanApplyUrl(raw: string): string {
-  try {
-    const u = new URL(raw.trim());
-    const dropKeys = [
-      'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
-      'ref', 'referer', 'source', 'gh_src', 'lever-source', 'fbclid', 'gclid',
-      'mc_cid', 'mc_eid',
-    ];
-    for (const k of dropKeys) u.searchParams.delete(k);
-    return u.toString();
-  } catch {
-    return (raw || '').trim();
-  }
+  return sharedCleanApplyUrl(raw);
 }
 
 function normalizeTextForDedupe(s: string): string {
-  return (s || '')
-    .toLowerCase()
-    .replace(/\b(inc|llc|ltd|pvt|private|limited|technologies|tech|software|india)\b/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
+  return sharedNormalizeTextForDedupe(s);
 }
 
 function getSourcePriority(source?: string): number {
-  if (
-    source === 'Greenhouse' ||
-    source === 'Lever' ||
-    source === 'Ashby' ||
-    source === 'SmartRecruiters'
-  ) {
-    return 0;
-  }
-  if (
-    source === 'Adzuna' ||
-    source === 'Remotive' ||
-    source === 'Jobicy' ||
-    source === 'Himalayas' ||
-    source === 'RemoteOK' ||
-    source === 'Arbeitnow'
-  ) {
-    return 1;
-  }
-  if (source === 'SimplifyJobs' || source === 'SpeedyApply') return 2;
-  return 3;
+  return sharedGetSourcePriority(source);
 }
 
 function inferExperienceLevel(title: string, kind: OpportunityKind): ExperienceLevel {
@@ -1282,23 +1229,14 @@ async function readSnapshotFeed(
       };
     }
 
-    const isCurrentMonth = targetYear === now.getFullYear() && targetMonth === now.getMonth() + 1;
-    const daysInMonth = new Date(targetYear, targetMonth, 0).getDate();
-    const remainingDays = isCurrentMonth ? Math.max(1, daysInMonth - now.getDate() + 1) : daysInMonth;
-
-    // For future months, remap estimated dates cleanly across that month
-    const items: Internship[] = isCurrentMonth
-      ? entry.data
-      : entry.data.map((row) => {
-          if (!row.isDeadlineEstimated) return row;
-          let h = 0;
-          for (let i = 0; i < row.id.length; i++) h = (h * 31 + row.id.charCodeAt(i)) | 0;
-          const dayNum = (Math.abs(h) % remainingDays) + 1;
-          return {
-            ...row,
-            deadline: new Date(targetYear, targetMonth - 1, dayNum).toISOString(),
-          };
-        });
+    // Preserve truthful source dates (postedAt + real deadline only — never invent fake deadlines)
+    const items: Internship[] = entry.data.filter((row) => {
+      if (!row.deadline || row.isDeadlineEstimated) return true;
+      const d = new Date(row.deadline);
+      if (isNaN(d.getTime())) return true;
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      return d >= startOfToday;
+    });
 
     const sourceCounts = isIndiaMode ? entry.meta?.sourcesIndia || {} : entry.meta?.sourcesGlobal || {};
     return {
@@ -1567,133 +1505,57 @@ export async function getCalendarFeed(
     combined.push(...interleaved);
   }
 
-  const daysInMonth = new Date(targetYear, targetMonth, 0).getDate();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const isPastMonth =
-    targetYear < now.getFullYear() ||
-    (targetYear === now.getFullYear() && targetMonth < now.getMonth() + 1);
-  const isCurrentMonth =
-    targetYear === now.getFullYear() && targetMonth === now.getMonth() + 1;
-
-  // Past months have no active upcoming deadlines left
-  if (isPastMonth) {
-    const emptyResult: CalendarFeedResult = {
-      items: [],
-      syncedAt: new Date().toISOString(),
-      liveCount: 0,
-      jobCount: 0,
-      internshipCount: 0,
-      newGradCount: 0,
-      sources: Array.from(usedSources),
-    };
-    feedCache.set(cacheKey, { ts: Date.now(), data: emptyResult });
-    return emptyResult;
-  }
-
-  const remainingDaysCount = isCurrentMonth ? Math.max(1, daysInMonth - now.getDate() + 1) : daysInMonth;
+  const nowIso = now.toISOString();
 
   const items: Internship[] = combined
     .map((item: any): Internship | null => {
       const id = item.id || hashId('op', `${item.company}-${item.title}`);
-      const title = item.title || 'Open Position';
-      const company = item.company_name || item.company || 'Hiring Company';
-      const type = (item.type || getCategory(item)) as Internship['type'];
-      const applyUrl = item.url || item.applyUrl;
-      const det = getDeterministicValues(id, isIndiaMode);
+      const normalized = normalizeJobRecord(
+        {
+          id,
+          title: item.title || '',
+          company: item.company_name || item.company || NOT_SPECIFIED,
+          category: item.category || '',
+          url: item.url || item.applyUrl || '',
+          location: item.location || '',
+          workMode: item.workMode,
+          employmentType: item.employmentType,
+          stipend: item.stipend && String(item.stipend).trim() ? String(item.stipend).trim() : null,
+          duration: item.duration || '',
+          description: item.description || '',
+          opportunityType: item.opportunityType || 'Job',
+          source: item.source || 'Official Portal',
+          sourceBadge: (item.sourceBadge || 'Portal') as SourceBadge,
+          postedAt: item.postedAt || null,
+          explicitDeadline: item.explicitDeadline || null,
+          batchHint: String(item.batchHint || ''),
+        },
+        nowIso
+      );
 
-      const stipend = item.stipend && String(item.stipend).trim() ? String(item.stipend).trim() : det.stipend;
-      const duration = item.duration || det.duration;
-
-      let isDeadlineEstimated = true;
-      let deadlineDate: Date;
-
-      if (item.explicitDeadline) {
-        const exp = new Date(item.explicitDeadline);
+      // Drop listings whose REAL employer deadline has already passed
+      if (normalized.deadline) {
+        const exp = new Date(normalized.deadline);
         if (!isNaN(exp.getTime())) {
-          // Drop listings whose explicit employer deadline has already passed
           const expStartOfDay = new Date(exp.getFullYear(), exp.getMonth(), exp.getDate());
-          if (expStartOfDay < startOfToday) {
-            return null;
-          }
-          if (exp.getFullYear() === targetYear && exp.getMonth() + 1 === targetMonth) {
-            deadlineDate = exp;
-            isDeadlineEstimated = false;
-          } else {
-            // Place active future-deadline roles into upcoming remaining days of target month
-            const offset = Math.abs(det.day) % remainingDaysCount;
-            const dayNum = isCurrentMonth ? now.getDate() + offset : Math.min(Math.max(1, det.day), daysInMonth);
-            deadlineDate = new Date(targetYear, targetMonth - 1, dayNum);
-          }
-        } else {
-          const offset = Math.abs(det.day) % remainingDaysCount;
-          const dayNum = isCurrentMonth ? now.getDate() + offset : Math.min(Math.max(1, det.day), daysInMonth);
-          deadlineDate = new Date(targetYear, targetMonth - 1, dayNum);
-        }
-      } else {
-        // Schedule active rolling/live/portal roles strictly on today or upcoming days (never past days)
-        const offset = Math.abs(det.day) % remainingDaysCount;
-        const dayNum = isCurrentMonth ? now.getDate() + offset : Math.min(Math.max(1, det.day), daysInMonth);
-        deadlineDate = new Date(targetYear, targetMonth - 1, dayNum);
-      }
-
-      const rawLocClean =
-        item.location && typeof item.location === 'string' && item.location.trim().length > 0
-          ? item.location.trim()
-          : det.location;
-      const rawLoc = /^(in[\s-]?office|hybrid|onsite|on-site)$/i.test(rawLocClean)
-        ? det.location
-        : rawLocClean;
-
-      const locLower = rawLoc.toLowerCase();
-      const titleLower = title.toLowerCase();
-      let workMode = item.workMode;
-      if (!workMode) {
-        if (locLower.includes('remote') || titleLower.includes('remote') || locLower.includes('anywhere')) {
-          workMode = 'Remote';
-        } else if (locLower.includes('hybrid') || titleLower.includes('hybrid')) {
-          workMode = 'Hybrid';
-        } else if (item.opportunityType === 'Job' || item.opportunityType === 'New Grad') {
-          workMode = 'Full-Time';
-        } else {
-          workMode = det.workMode;
+          if (expStartOfDay < startOfToday) return null;
         }
       }
-
-      const location =
-        workMode === 'Remote' && !locLower.includes('remote')
-          ? isIndiaMode
-            ? 'Remote (India)'
-            : 'Remote (Global)'
-          : rawLoc;
-
-      const sourceBadge: SourceBadge = item.sourceBadge || 'Portal';
-      const opportunityType: OpportunityKind = item.opportunityType || inferOpportunityKind(title, 'Internship');
-      const experienceLevel: ExperienceLevel = inferExperienceLevel(title, opportunityType);
-      const batches: BatchYear[] = inferBatches(title, opportunityType, String(item.batchHint || ''));
 
       return {
-        id,
-        title,
-        company,
-        deadline: deadlineDate.toISOString(),
-        type,
-        stipend,
-        duration,
-        applyUrl: cleanApplyUrl(applyUrl),
-        location,
-        workMode,
-        opportunityType,
-        source: item.source || 'Official Portal',
-        sourceBadge,
-        postedAt: item.postedAt,
-        isDeadlineEstimated,
-        batches,
-        experienceLevel,
+        ...normalized,
+        type: (item.type || sharedGetCategory(normalized.title, item.category || '')) as Internship['type'],
+        stipend: normalized.stipend || NOT_DISCLOSED,
       };
     })
     .filter((entry): entry is Internship => entry !== null);
 
-  items.sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime());
+  items.sort((a, b) => {
+    const at = a.postedAt ? new Date(a.postedAt).getTime() : 0;
+    const bt = b.postedAt ? new Date(b.postedAt).getTime() : 0;
+    return bt - at;
+  });
 
   const liveCount = items.filter((i) => i.sourceBadge === 'Live').length;
   const jobCount = items.filter((i) => i.opportunityType === 'Job').length;

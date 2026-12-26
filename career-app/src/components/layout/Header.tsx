@@ -115,7 +115,7 @@ export default function Header() {
                                 Job Calendar
                             </Link>
                             <Link href="/pricing" className={styles.navLink}>Pricing</Link>
-                            <Link href="/colleges" className={styles.navLink}>My Colleges</Link>
+                            <Link href="/internships" className={styles.navLink}>Internships Hub</Link>
                             <Link href="/resources" className={styles.navLink}>Resources</Link>
                         </div>
                     </nav>
@@ -233,8 +233,8 @@ export default function Header() {
                         <Link href="/pricing" className={styles.mobileNavLink} onClick={closeMobileMenu}>
                             <span><Sparkles size={17} strokeWidth={1.75} /></span> Pricing
                         </Link>
-                        <Link href="/colleges" className={styles.mobileNavLink} onClick={closeMobileMenu}>
-                            <span><GraduationCap size={17} strokeWidth={1.75} /></span> My Colleges
+                        <Link href="/internships" className={styles.mobileNavLink} onClick={closeMobileMenu}>
+                            <span><GraduationCap size={17} strokeWidth={1.75} /></span> Internships Hub
                         </Link>
                         <Link href="/resources" className={styles.mobileNavLink} onClick={closeMobileMenu}>
                             <span><BookOpen size={17} strokeWidth={1.75} /></span> Resources

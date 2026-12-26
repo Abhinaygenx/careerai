@@ -15,13 +15,16 @@ export function getOAuth2Client() {
 }
 
 export async function addInternshipToCalendar(internship: any, accessToken: string) {
+  const hasRealDeadline = Boolean(internship?.deadline && !internship?.isDeadlineEstimated);
+  const labelPrefix = hasRealDeadline ? 'Deadline' : 'Check posting (no deadline listed)';
+
   if (isMockOAuth() || accessToken.startsWith('mock_')) {
     // Simulate API delay for a natural premium feel
     await new Promise(resolve => setTimeout(resolve, 800));
     return {
       id: `mock-event-${Math.random().toString(36).substring(7)}`,
       status: 'confirmed',
-      summary: `Deadline: ${internship.title} - ${internship.company}`,
+      summary: `${labelPrefix}: ${internship.title} - ${internship.company}`,
       htmlLink: 'https://calendar.google.com/calendar'
     };
   }
@@ -43,20 +46,38 @@ export async function addInternshipToCalendar(internship: any, accessToken: stri
     colorId = '11';
   }
 
-  // Parse deadline Date
-  const deadlineDate = new Date(internship.deadline);
-  
+  const targetDate = hasRealDeadline
+    ? new Date(internship.deadline)
+    : internship?.postedAt
+      ? new Date(internship.postedAt)
+      : new Date();
+  const validDate = isNaN(targetDate.getTime()) ? new Date() : targetDate;
+
   // Format starting date to YYYY-MM-DD for Google Calendar all-day event
-  const startStr = deadlineDate.toISOString().split('T')[0];
-  
+  const startStr = validDate.toISOString().split('T')[0];
+
   // End date is exclusive for all-day events, so it must be the next day
-  const endDate = new Date(deadlineDate);
+  const endDate = new Date(validDate);
   endDate.setDate(endDate.getDate() + 1);
   const endStr = endDate.toISOString().split('T')[0];
 
+  const postedLine = internship.postedAt ? new Date(internship.postedAt).toISOString().split('T')[0] : 'Not specified';
+  const verifiedLine = internship.lastVerifiedAt ? new Date(internship.lastVerifiedAt).toISOString().split('T')[0] : 'Not specified';
+  const deadlineLine = hasRealDeadline ? startStr : 'Not disclosed by source';
+
   const event = {
-    summary: `⚠️ Deadline: ${internship.title} - ${internship.company}`,
-    description: `Apply here: ${internship.applyUrl}\n\nStipend: ${internship.stipend}\nDuration: ${internship.duration}\n\nAdded via careerstart.in Job Calendar`,
+    summary: `${labelPrefix}: ${internship.title} - ${internship.company}`,
+    description: [
+      `Apply here: ${internship.applyUrl}`,
+      `Pay: ${internship.stipend || 'Not disclosed'}`,
+      `Employment Type: ${internship.employmentType || 'Not specified'}`,
+      `Work Mode: ${internship.workMode || 'Not specified'}`,
+      `Deadline: ${deadlineLine}`,
+      `Posted on: ${postedLine}`,
+      `Last verified: ${verifiedLine}`,
+      '',
+      'Added via careerstart.in Job Calendar',
+    ].join('\n'),
     start: {
       date: startStr,
     },
@@ -66,9 +87,7 @@ export async function addInternshipToCalendar(internship: any, accessToken: stri
     colorId,
     reminders: {
       useDefault: false,
-      overrides: [
-        { method: 'popup', minutes: 10080 } // 7 days before
-      ]
+      overrides: hasRealDeadline ? [{ method: 'popup', minutes: 10080 }] : [{ method: 'popup', minutes: 60 }]
     }
   };
 

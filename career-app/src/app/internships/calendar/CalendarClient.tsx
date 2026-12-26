@@ -4,32 +4,48 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
+  AlertCircle,
   ArrowUpRight,
+  Bell,
   Bookmark,
   Calendar as CalendarIcon,
   CalendarPlus,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Download,
   ExternalLink,
+  Flag,
+  HelpCircle,
   LayoutList,
   RefreshCw,
   Search,
   Share2,
   Sparkles,
+  UserCheck,
   X,
 } from 'lucide-react';
-import type { BatchYear, ExperienceLevel, Internship, OpportunityKind } from '@/lib/internships';
+import type { BatchYear, EmploymentType, ExperienceLevel, Internship, OpportunityKind, WorkMode } from '@/lib/internships';
+import {
+  computeListingAgeAndFlags,
+  evaluateEligibility,
+  migrateTrackerMap,
+} from '@/lib/jobNormalizer.mjs';
+import type { TrackerEntry, TrackerStatus } from '@/lib/jobNormalizer.mjs';
 import FilterDropdown, { DropdownOption } from './FilterDropdown';
 import styles from './JobCalendar.module.css';
 
-type SavedStatus = 'Saved' | 'Applied' | 'Interview';
 type KindFilter = 'All' | 'Job' | 'Internship' | 'New Grad' | 'Saved';
+type TrackerSubFilter = 'All' | TrackerStatus | 'due';
 type CategoryFilter = 'All' | 'Tech' | 'Finance' | 'Design' | 'Marketing';
-type WorkModeFilter = 'All' | 'Remote' | 'Hybrid' | 'In-Office' | 'Full-Time';
-type WindowFilter = 'All' | 'today' | '3d' | '7d';
-type SortOption = 'live-first' | 'date' | 'remote-first' | 'company';
+type WorkModeFilter = 'All' | WorkMode;
+type EmploymentTypeFilter = 'All' | EmploymentType;
+type ExpFilter = 'All' | 'entry' | ExperienceLevel;
+type WindowFilter = 'All' | 'today' | '3d' | '7d' | '30d' | 'has-deadline';
+type SortOption = 'live-first' | 'newest' | 'deadline' | 'remote-first' | 'company';
+
+const TRACKER_STATUSES: TrackerStatus[] = ['Saved', 'Applied', 'Test', 'Interview', 'Offer', 'Rejected'];
 
 interface CalendarClientProps {
   initialInternships: Internship[];
@@ -44,6 +60,8 @@ interface CalendarClientProps {
 }
 
 const SAVED_STORAGE_KEY = 'cs_job_calendar_saved_v1';
+const TRACKER_V2_KEY = 'cs_job_tracker_v2';
+const ELIGIBILITY_KEY = 'cs_job_eligibility_v1';
 const PREFILL_STORAGE_KEY = 'cs_job_search_prefill';
 
 const DIRECT_ATS_SOURCES = new Set(['Greenhouse', 'Lever', 'Ashby', 'SmartRecruiters']);
@@ -63,17 +81,92 @@ function escapeIcsText(val: string): string {
     .replace(/;/g, '\\;');
 }
 
+function hasRealDeadline(item: Internship): boolean {
+  return Boolean(item.deadline && !item.isDeadlineEstimated && !isNaN(new Date(item.deadline).getTime()));
+}
+
+function getCalendarEventDate(item: Internship): { date: Date; kind: 'Deadline' | 'Posted' } | null {
+  if (hasRealDeadline(item)) {
+    return { date: new Date(item.deadline as string), kind: 'Deadline' };
+  }
+  if (item.postedAt) {
+    const p = new Date(item.postedAt);
+    if (!isNaN(p.getTime())) return { date: p, kind: 'Posted' };
+  }
+  return null;
+}
+
+function downloadFollowUpIcs(item: Internship, entry: TrackerEntry) {
+  if (!entry.followUpDate) return;
+  const start = new Date(`${entry.followUpDate}T00:00:00.000Z`);
+  if (isNaN(start.getTime())) return;
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  const uid = `followup-${item.id}@careerstart.in`;
+  const nowStamp = `${formatIcsDate(new Date())}T000000Z`;
+  const desc = [
+    `Status: ${entry.status}`,
+    entry.note ? `Note: ${entry.note}` : null,
+    `Apply link: ${item.applyUrl}`,
+    'Follow-up reminder from careerstart.in Job Calendar',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//careerstart.in//Job Calendar Follow-Up//EN',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${nowStamp}`,
+    `DTSTART;VALUE=DATE:${formatIcsDate(start)}`,
+    `DTEND;VALUE=DATE:${formatIcsDate(end)}`,
+    `SUMMARY:${escapeIcsText(`Follow up (${entry.status}): ${item.title} - ${item.company}`)}`,
+    `DESCRIPTION:${escapeIcsText(desc)}`,
+    `URL:${item.applyUrl}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `followup-${item.company.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function isFollowUpDue(dateStr?: string): boolean {
+  if (!dateStr) return false;
+  const todayStr = new Date().toISOString().split('T')[0];
+  return dateStr <= todayStr;
+}
+
 function downloadIcsFile(item: Internship) {
-  const start = new Date(item.deadline);
+  const realDeadline = hasRealDeadline(item);
+  const start = realDeadline
+    ? new Date(item.deadline as string)
+    : item.postedAt && !isNaN(new Date(item.postedAt).getTime())
+      ? new Date(item.postedAt)
+      : new Date();
   const validStart = isNaN(start.getTime()) ? new Date() : start;
   const end = new Date(validStart.getTime() + 24 * 60 * 60 * 1000);
   const uid = `${item.id}@careerstart.in`;
   const nowStamp = `${formatIcsDate(new Date())}T000000Z`;
+  const summaryLabel = realDeadline
+    ? `Deadline: ${item.title} - ${item.company}`
+    : `Check posting (no deadline listed): ${item.title} - ${item.company}`;
   const description = [
     `Role: ${item.title} at ${item.company}`,
-    `Type: ${item.opportunityType || 'Internship'} (${item.type})`,
-    `Location: ${item.location || 'See posting'}`,
-    `Compensation: ${item.stipend}`,
+    `Category: ${item.opportunityType || 'Job'} (${item.type})`,
+    `Employment Type: ${item.employmentType || 'Not specified'}`,
+    `Work Mode: ${item.workMode || 'Not specified'}`,
+    `Location: ${item.location || 'Not specified'}`,
+    `Pay: ${item.stipend || 'Not disclosed'}`,
+    `Deadline: ${realDeadline ? formatShortDate(item.deadline as string) : 'Not disclosed by source'}`,
+    `Posted on: ${item.postedAt ? formatShortDate(item.postedAt) : 'Not specified'}`,
+    `Last verified: ${item.lastVerifiedAt ? formatShortDate(item.lastVerifiedAt) : 'Not specified'}`,
     `Apply: ${item.applyUrl}`,
     'Tracked on careerstart.in Job Calendar',
   ].join('\n');
@@ -87,7 +180,7 @@ function downloadIcsFile(item: Internship) {
     `DTSTAMP:${nowStamp}`,
     `DTSTART;VALUE=DATE:${formatIcsDate(validStart)}`,
     `DTEND;VALUE=DATE:${formatIcsDate(end)}`,
-    `SUMMARY:${escapeIcsText(`Apply: ${item.title} - ${item.company}`)}`,
+    `SUMMARY:${escapeIcsText(summaryLabel)}`,
     `DESCRIPTION:${escapeIcsText(description)}`,
     `URL:${item.applyUrl}`,
     'END:VEVENT',
@@ -123,9 +216,17 @@ function getChipClass(kind?: OpportunityKind): string {
   return styles.chipInternship;
 }
 
-function formatShortDate(iso: string | Date): string {
+function formatShortDate(iso?: string | Date | null): string {
+  if (!iso) return 'Not specified';
   const d = new Date(iso);
-  if (isNaN(d.getTime())) return 'Rolling';
+  if (isNaN(d.getTime())) return 'Not specified';
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function formatCompactDate(iso?: string | Date | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '—';
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
@@ -185,15 +286,18 @@ export default function CalendarClient({
   });
   const [batchFilter, setBatchFilter] = useState<'All' | BatchYear>(() => {
     const b = searchParams.get('batch');
-    if (b === '2025' || b === '2026' || b === '2027' || b === '2028') return b;
+    if (b === '2024' || b === '2025' || b === '2026' || b === '2027' || b === '2028' || b === '2029' || b === '2030') return b;
     return 'All';
   });
-  const [expFilter, setExpFilter] = useState<'All' | ExperienceLevel>(() => {
+  // Default view: internships and fresher roles (0-1 years) in India and remote roles open to India
+  const [expFilter, setExpFilter] = useState<ExpFilter>(() => {
     const e = searchParams.get('exp');
-    if (e === 'fresher') return 'Fresher / 0–1 yr';
+    if (e === 'all') return 'All';
+    if (e === 'entry' || e === 'fresher') return 'entry';
     if (e === '1-3') return '1–3 yrs';
     if (e === '3+') return '3+ yrs';
-    return 'All';
+    if (e === 'unspecified') return 'Not specified';
+    return 'entry';
   });
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>(() => {
     const c = searchParams.get('cat');
@@ -203,12 +307,17 @@ export default function CalendarClient({
   const [locationFilter, setLocationFilter] = useState<string>(() => searchParams.get('loc') || 'All');
   const [sourceFilter, setSourceFilter] = useState<string>(() => searchParams.get('src') || 'All');
   const [searchQuery, setSearchQuery] = useState<string>(() => searchParams.get('q') || '');
-  const [sortBy, setSortBy] = useState<SortOption>('live-first');
+  const [sortBy, setSortBy] = useState<SortOption>('newest');
 
-  // Filters
+  // Separated Work Mode & Employment Type filters
   const [workModeFilter, setWorkModeFilter] = useState<WorkModeFilter>(() => {
     const m = searchParams.get('mode');
-    if (m === 'Remote' || m === 'Hybrid' || m === 'In-Office' || m === 'Full-Time') return m;
+    if (m === 'Remote' || m === 'Hybrid' || m === 'On-site' || m === 'Not specified') return m;
+    return 'All';
+  });
+  const [employmentTypeFilter, setEmploymentTypeFilter] = useState<EmploymentTypeFilter>(() => {
+    const emp = searchParams.get('emp');
+    if (emp === 'Full-time' || emp === 'Part-time' || emp === 'Contract' || emp === 'Internship' || emp === 'Not specified') return emp;
     return 'All';
   });
   const [windowFilter, setWindowFilter] = useState<WindowFilter>('All');
@@ -217,8 +326,24 @@ export default function CalendarClient({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
-  // Saved bookmarks + status
-  const [savedMap, setSavedMap] = useState<Record<string, SavedStatus>>({});
+  // Structured application tracker (Saved | Applied | Test | Interview | Offer | Rejected) + reminders
+  const [trackerMap, setTrackerMap] = useState<Record<string, TrackerEntry>>({});
+  const [trackerSubFilter, setTrackerSubFilter] = useState<TrackerSubFilter>('All');
+
+  // "Am I eligible?" profile filter
+  const [eligOpen, setEligOpen] = useState(false);
+  const [eligBatch, setEligBatch] = useState('');
+  const [eligDegree, setEligDegree] = useState('');
+  const [eligSkills, setEligSkills] = useState('');
+  const [eligCity, setEligCity] = useState('');
+  const [hideUnlikely, setHideUnlikely] = useState(false);
+
+  // Opt-in Job Alerts modal
+  const [alertsModalOpen, setAlertsModalOpen] = useState(false);
+  const [alertEmail, setAlertEmail] = useState('');
+  const [alertConsent, setAlertConsent] = useState(false);
+  const [alertSubmitting, setAlertSubmitting] = useState(false);
+  const [alertResult, setAlertResult] = useState<{ ok: boolean; message: string; unsubscribePath?: string } | null>(null);
 
   // Google Calendar OAuth sync state
   const [accessToken, setAccessToken] = useState<string | null>(null);
@@ -228,6 +353,12 @@ export default function CalendarClient({
   // Calendar day modal
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [modalSearch, setModalSearch] = useState('');
+
+  // Report listing modal
+  const [reportingItem, setReportingItem] = useState<Internship | null>(null);
+  const [reportReason, setReportReason] = useState<string>('closed');
+  const [reportDetails, setReportDetails] = useState<string>('');
+  const [reportSubmitting, setReportSubmitting] = useState(false);
 
   // Toast
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
@@ -248,11 +379,28 @@ export default function CalendarClient({
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Load saved items & OAuth token
+  // Load tracker (with legacy migration), eligibility profile & OAuth token
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(SAVED_STORAGE_KEY);
-      if (raw) setSavedMap(JSON.parse(raw));
+      const legacyRaw = localStorage.getItem(SAVED_STORAGE_KEY);
+      const v2Raw = localStorage.getItem(TRACKER_V2_KEY);
+      const migrated = migrateTrackerMap(
+        legacyRaw ? JSON.parse(legacyRaw) : null,
+        v2Raw ? JSON.parse(v2Raw) : null
+      );
+      setTrackerMap(migrated);
+      if (Object.keys(migrated).length > 0 && !v2Raw) {
+        localStorage.setItem(TRACKER_V2_KEY, JSON.stringify(migrated));
+      }
+      const eligRaw = localStorage.getItem(ELIGIBILITY_KEY);
+      if (eligRaw) {
+        const ep = JSON.parse(eligRaw);
+        if (typeof ep?.batch === 'string') setEligBatch(ep.batch);
+        if (typeof ep?.degree === 'string') setEligDegree(ep.degree);
+        if (typeof ep?.skills === 'string') setEligSkills(ep.skills);
+        if (typeof ep?.city === 'string') setEligCity(ep.city);
+        if (typeof ep?.hideUnlikely === 'boolean') setHideUnlikely(ep.hideUnlikely);
+      }
       const added = localStorage.getItem('calendar_added_events');
       if (added) setSyncedIds(JSON.parse(added));
     } catch {
@@ -281,34 +429,70 @@ export default function CalendarClient({
     if (initialSources) setSources(initialSources);
   }, [initialInternships, isIndia, initialSyncedAt, initialLiveCount, initialSources]);
 
-  const persistSaved = (next: Record<string, SavedStatus>) => {
-    setSavedMap(next);
+  const persistTracker = (next: Record<string, TrackerEntry>) => {
+    setTrackerMap(next);
     try {
-      localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(TRACKER_V2_KEY, JSON.stringify(next));
     } catch {
       // ignore
     }
   };
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        ELIGIBILITY_KEY,
+        JSON.stringify({ batch: eligBatch, degree: eligDegree, skills: eligSkills, city: eligCity, hideUnlikely })
+      );
+    } catch {
+      // ignore
+    }
+  }, [eligBatch, eligDegree, eligSkills, eligCity, hideUnlikely]);
+
   const handleToggleSave = (item: Internship) => {
-    const next = { ...savedMap };
+    const next = { ...trackerMap };
     if (!next[item.id]) {
-      next[item.id] = 'Saved';
+      next[item.id] = {
+        status: 'Saved',
+        updatedAt: new Date().toISOString(),
+        title: item.title,
+        company: item.company,
+        applyUrl: item.applyUrl,
+      };
       showToast(`Saved ${item.company}`, 'success');
     } else {
       delete next[item.id];
-      showToast('Removed from saved', 'info');
+      showToast('Removed from tracker', 'info');
     }
-    persistSaved(next);
+    persistTracker(next);
   };
 
-  const handleCycleStatus = (item: Internship) => {
-    const order: SavedStatus[] = ['Saved', 'Applied', 'Interview'];
-    const current = savedMap[item.id];
-    const nextStatus = current ? order[(order.indexOf(current) + 1) % order.length] : 'Saved';
-    persistSaved({ ...savedMap, [item.id]: nextStatus });
-    showToast(`Marked as ${nextStatus}`, 'success');
+  const handleUpdateTracker = (item: Internship, patch: Partial<TrackerEntry>) => {
+    const existing = trackerMap[item.id];
+    const nextEntry: TrackerEntry = {
+      status: existing?.status || 'Saved',
+      updatedAt: new Date().toISOString(),
+      followUpDate: existing?.followUpDate,
+      note: existing?.note,
+      title: item.title,
+      company: item.company,
+      applyUrl: item.applyUrl,
+      ...patch,
+    };
+    persistTracker({ ...trackerMap, [item.id]: nextEntry });
   };
+
+  const eligibilityProfile = useMemo(
+    () => ({ batch: eligBatch, degree: eligDegree, skills: eligSkills, city: eligCity }),
+    [eligBatch, eligDegree, eligSkills, eligCity]
+  );
+
+  const hasEligibilityProfile = Boolean(eligBatch || eligDegree.trim() || eligSkills.trim() || eligCity.trim());
+
+  const dueReminderCount = useMemo(
+    () => Object.values(trackerMap).filter((t) => isFollowUpDue(t.followUpDate)).length,
+    [trackerMap]
+  );
 
   const handleTailorCv = (item: Internship) => {
     try {
@@ -469,12 +653,26 @@ export default function CalendarClient({
     }
     if (batchFilter !== 'All') params.set('batch', batchFilter);
     if (expFilter !== 'All') {
-      params.set('exp', expFilter === 'Fresher / 0–1 yr' ? 'fresher' : expFilter === '1–3 yrs' ? '1-3' : '3+');
+      params.set(
+        'exp',
+        expFilter === 'entry'
+          ? 'entry'
+          : expFilter === 'Fresher / 0–1 yr'
+            ? 'fresher'
+            : expFilter === '1–3 yrs'
+              ? '1-3'
+              : expFilter === '3+ yrs'
+                ? '3+'
+                : 'unspecified'
+      );
+    } else {
+      params.set('exp', 'all');
     }
     if (categoryFilter !== 'All') params.set('cat', categoryFilter);
     if (locationFilter !== 'All') params.set('loc', locationFilter);
     if (sourceFilter !== 'All') params.set('src', sourceFilter);
     if (workModeFilter !== 'All') params.set('mode', workModeFilter);
+    if (employmentTypeFilter !== 'All') params.set('emp', employmentTypeFilter);
     if (searchQuery.trim()) params.set('q', searchQuery.trim());
     params.set('view', viewMode);
     const shareUrl = `${window.location.origin}${pathname}?${params.toString()}`;
@@ -492,6 +690,7 @@ export default function CalendarClient({
     setExpFilter('All');
     setCategoryFilter('All');
     setWorkModeFilter('All');
+    setEmploymentTypeFilter('All');
     setWindowFilter('All');
     setLocationFilter('All');
     setSourceFilter('All');
@@ -499,7 +698,7 @@ export default function CalendarClient({
     setVisibleCount(40);
   };
 
-  // Auto-hide entries whose day/deadline has already ended in the user's local timezone
+  // Only hide entries whose REAL employer deadline has already ended
   const activeItems = useMemo(() => {
     const nowLocal = new Date();
     const startOfTodayLocal = new Date(
@@ -508,8 +707,8 @@ export default function CalendarClient({
       nowLocal.getDate()
     ).getTime();
     return items.filter((item) => {
-      const d = new Date(item.deadline);
-      if (!isNaN(d.getTime())) {
+      if (hasRealDeadline(item)) {
+        const d = new Date(item.deadline as string);
         const itemDayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
         if (itemDayStart < startOfTodayLocal) return false;
       }
@@ -569,19 +768,32 @@ export default function CalendarClient({
   }, [activeItems]);
 
   const workModeOptions: DropdownOption[] = useMemo(() => {
-    const countMode = (m: string) => activeItems.filter((i) => i.workMode === m).length;
+    const countMode = (m: string) => activeItems.filter((i) => (i.workMode || 'Not specified') === m).length;
     return [
       { value: 'All', label: 'All Work Modes', count: activeItems.length },
       { value: 'Remote', label: 'Remote', count: countMode('Remote') },
       { value: 'Hybrid', label: 'Hybrid', count: countMode('Hybrid') },
-      { value: 'In-Office', label: 'In-Office', count: countMode('In-Office') },
-      { value: 'Full-Time', label: 'Full-Time', count: countMode('Full-Time') },
+      { value: 'On-site', label: 'On-site', count: countMode('On-site') },
+      { value: 'Not specified', label: 'Not specified', count: countMode('Not specified') },
+    ];
+  }, [activeItems]);
+
+  const employmentTypeOptions: DropdownOption[] = useMemo(() => {
+    const countEmp = (e: string) => activeItems.filter((i) => (i.employmentType || 'Not specified') === e).length;
+    return [
+      { value: 'All', label: 'All Employment Types', count: activeItems.length },
+      { value: 'Internship', label: 'Internship', count: countEmp('Internship') },
+      { value: 'Full-time', label: 'Full-time', count: countEmp('Full-time') },
+      { value: 'Part-time', label: 'Part-time', count: countEmp('Part-time') },
+      { value: 'Contract', label: 'Contract', count: countEmp('Contract') },
+      { value: 'Not specified', label: 'Not specified', count: countEmp('Not specified') },
     ];
   }, [activeItems]);
 
   const sortOptions: DropdownOption[] = [
-    { value: 'live-first', label: 'Direct & Live First' },
-    { value: 'date', label: 'By Date' },
+    { value: 'newest', label: 'Newest Posted' },
+    { value: 'live-first', label: 'Direct ATS First' },
+    { value: 'deadline', label: 'Deadline First' },
     { value: 'remote-first', label: 'Remote First' },
     { value: 'company', label: 'Company A–Z' },
   ];
@@ -589,11 +801,25 @@ export default function CalendarClient({
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = activeItems.filter((item) => {
-      const kind: OpportunityKind = item.opportunityType || 'Internship';
-      if (kindFilter === 'Saved' && !savedMap[item.id]) return false;
-      if (kindFilter !== 'All' && kindFilter !== 'Saved' && kind !== kindFilter) return false;
+      const kind: OpportunityKind = item.opportunityType || 'Job';
+      const tracked = trackerMap[item.id];
+      if (kindFilter === 'Saved') {
+        if (!tracked) return false;
+        if (trackerSubFilter === 'due' && !isFollowUpDue(tracked.followUpDate)) return false;
+        if (trackerSubFilter !== 'All' && trackerSubFilter !== 'due' && tracked.status !== trackerSubFilter) return false;
+      } else if (kindFilter !== 'All' && kind !== kindFilter) {
+        return false;
+      }
       if (batchFilter !== 'All' && !item.batches?.includes(batchFilter)) return false;
-      if (expFilter !== 'All' && item.experienceLevel !== expFilter) return false;
+      if (expFilter === 'entry') {
+        const isEntry =
+          kind === 'Internship' ||
+          kind === 'New Grad' ||
+          item.experienceLevel === 'Fresher / 0–1 yr';
+        if (!isEntry) return false;
+      } else if (expFilter !== 'All' && (item.experienceLevel || 'Not specified') !== expFilter) {
+        return false;
+      }
       if (categoryFilter !== 'All' && item.type !== categoryFilter) return false;
       if (locationFilter !== 'All') {
         const primary = extractPrimaryLocation(item.location).toLowerCase();
@@ -606,20 +832,26 @@ export default function CalendarClient({
         }
       }
       if (sourceFilter !== 'All' && (item.source || 'Official Portal') !== sourceFilter) return false;
-      if (workModeFilter !== 'All' && item.workMode !== workModeFilter) return false;
-      if (windowFilter !== 'All') {
-        const nowLocal = new Date();
-        const todayStart = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate()).getTime();
-        const d = new Date(item.deadline);
-        const dayDiff = Math.round(
-          (new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - todayStart) / 86400000
-        );
-        if (windowFilter === 'today' && dayDiff !== 0) return false;
-        if (windowFilter === '3d' && dayDiff > 3) return false;
-        if (windowFilter === '7d' && dayDiff > 7) return false;
+      if (workModeFilter !== 'All' && (item.workMode || 'Not specified') !== workModeFilter) return false;
+      if (employmentTypeFilter !== 'All' && (item.employmentType || 'Not specified') !== employmentTypeFilter) return false;
+      if (hideUnlikely && hasEligibilityProfile) {
+        const elig = evaluateEligibility(item, eligibilityProfile);
+        if (elig.verdict === 'unlikely') return false;
+      }
+      if (windowFilter === 'has-deadline') {
+        if (!hasRealDeadline(item)) return false;
+      } else if (windowFilter !== 'All') {
+        if (!item.postedAt) return false;
+        const posted = new Date(item.postedAt);
+        if (isNaN(posted.getTime())) return false;
+        const ageDays = (Date.now() - posted.getTime()) / 86400000;
+        if (windowFilter === 'today' && ageDays > 1) return false;
+        if (windowFilter === '3d' && ageDays > 3) return false;
+        if (windowFilter === '7d' && ageDays > 7) return false;
+        if (windowFilter === '30d' && ageDays > 30) return false;
       }
       if (q) {
-        const hay = `${item.title} ${item.company} ${item.location || ''} ${item.source || ''} ${item.type}`.toLowerCase();
+        const hay = `${item.title} ${item.company} ${item.location || ''} ${item.source || ''} ${item.type} ${item.employmentType || ''} ${item.workMode || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -636,6 +868,10 @@ export default function CalendarClient({
       if (sortBy === 'live-first') {
         const diff = rank(a) - rank(b);
         if (diff !== 0) return diff;
+      } else if (sortBy === 'deadline') {
+        const ad = hasRealDeadline(a) ? new Date(a.deadline as string).getTime() : Number.MAX_SAFE_INTEGER;
+        const bd = hasRealDeadline(b) ? new Date(b.deadline as string).getTime() : Number.MAX_SAFE_INTEGER;
+        if (ad !== bd) return ad - bd;
       } else if (sortBy === 'remote-first') {
         const ar = a.workMode === 'Remote' ? 0 : 1;
         const br = b.workMode === 'Remote' ? 0 : 1;
@@ -643,23 +879,30 @@ export default function CalendarClient({
       } else if (sortBy === 'company') {
         return a.company.localeCompare(b.company);
       }
-      return new Date(a.deadline).getTime() - new Date(b.deadline).getTime();
+      const ap = a.postedAt ? new Date(a.postedAt).getTime() : 0;
+      const bp = b.postedAt ? new Date(b.postedAt).getTime() : 0;
+      return bp - ap;
     });
 
     return list;
   }, [
     activeItems,
     kindFilter,
+    trackerSubFilter,
     batchFilter,
     expFilter,
     categoryFilter,
     locationFilter,
     sourceFilter,
     workModeFilter,
+    employmentTypeFilter,
     windowFilter,
     searchQuery,
     sortBy,
-    savedMap,
+    trackerMap,
+    hideUnlikely,
+    hasEligibilityProfile,
+    eligibilityProfile,
   ]);
 
   // Keep selected item in sync with filtered list
@@ -671,12 +914,83 @@ export default function CalendarClient({
 
   const selectedItem = selectedIndex >= 0 ? filteredItems[selectedIndex] : null;
 
+  const handleSubmitReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportingItem) return;
+    setReportSubmitting(true);
+    try {
+      const res = await fetch('/api/internships/report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jobId: reportingItem.id,
+          title: reportingItem.title,
+          company: reportingItem.company,
+          applyUrl: reportingItem.applyUrl,
+          reason: reportReason,
+          details: reportDetails.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || 'Could not submit report.', 'error');
+        return;
+      }
+      setReportingItem(null);
+      setReportReason('closed');
+      setReportDetails('');
+      showToast('Thanks — report recorded for review.', 'success');
+    } catch {
+      showToast('Network error while submitting report.', 'error');
+    } finally {
+      setReportSubmitting(false);
+    }
+  };
+
+  const handleSubmitAlerts = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAlertSubmitting(true);
+    setAlertResult(null);
+    try {
+      const res = await fetch('/api/internships/alerts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: alertEmail.trim(),
+          consent: alertConsent,
+          region: isIndiaMode ? 'india' : 'global',
+          level: expFilter === 'entry' ? 'Interns & 0–1 yr' : expFilter,
+          batch: eligBatch || (batchFilter !== 'All' ? batchFilter : ''),
+          city: eligCity || (locationFilter !== 'All' ? locationFilter : ''),
+          workMode: workModeFilter,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAlertResult({ ok: false, message: data?.error || 'Could not save alert.' });
+        return;
+      }
+      setAlertResult({
+        ok: true,
+        message: data?.message || 'Alert saved!',
+        unsubscribePath: data?.unsubscribePath,
+      });
+      showToast('Job alert preferences saved', 'success');
+    } catch {
+      setAlertResult({ ok: false, message: 'Network error. Please try again.' });
+    } finally {
+      setAlertSubmitting(false);
+    }
+  };
+
   // Keyboard shortcuts: Escape closes modals, Up/Down cycles selected row in Board View
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setSelectedDay(null);
         setMobileDrawerOpen(false);
+        setReportingItem(null);
+        setAlertsModalOpen(false);
         return;
       }
       const tag = (e.target as HTMLElement)?.tagName;
@@ -704,13 +1018,15 @@ export default function CalendarClient({
   const isCurrentMonth = today.getFullYear() === year && today.getMonth() === monthIdx;
 
   const itemsByDay = useMemo(() => {
-    const map: Record<number, Internship[]> = {};
+    const map: Record<number, Array<{ item: Internship; dateKind: 'Deadline' | 'Posted' }>> = {};
     for (const item of filteredItems) {
-      const d = new Date(item.deadline);
-      if (!isNaN(d.getTime()) && d.getFullYear() === year && d.getMonth() === monthIdx) {
+      const ev = getCalendarEventDate(item);
+      if (!ev) continue;
+      const d = ev.date;
+      if (d.getFullYear() === year && d.getMonth() === monthIdx) {
         const day = d.getDate();
         if (!map[day]) map[day] = [];
-        map[day].push(item);
+        map[day].push({ item, dateKind: ev.kind });
       }
     }
     return map;
@@ -721,14 +1037,17 @@ export default function CalendarClient({
     const list = itemsByDay[selectedDay] || [];
     const q = modalSearch.trim().toLowerCase();
     if (!q) return list;
-    return list.filter((i) => `${i.title} ${i.company} ${i.location || ''}`.toLowerCase().includes(q));
+    return list.filter(({ item: i }) => `${i.title} ${i.company} ${i.location || ''}`.toLowerCase().includes(q));
   }, [selectedDay, itemsByDay, modalSearch]);
 
   const renderDetailsContent = (item: Internship) => {
-    const kind: OpportunityKind = item.opportunityType || 'Internship';
+    const kind: OpportunityKind = item.opportunityType || 'Job';
     const isDirect = Boolean(item.source && DIRECT_ATS_SOURCES.has(item.source));
-    const status = savedMap[item.id];
+    const tracked = trackerMap[item.id];
     const isSynced = syncedIds.includes(item.id);
+    const realDeadline = hasRealDeadline(item);
+    const ageFlags = computeListingAgeAndFlags(item);
+    const elig = hasEligibilityProfile ? evaluateEligibility(item, eligibilityProfile) : null;
 
     return (
       <>
@@ -744,51 +1063,107 @@ export default function CalendarClient({
           {isDirect
             ? `Direct official ATS listing via ${item.source}. Apply straight on ${item.company}'s careers page — zero middlemen or duplicate redirects.`
             : item.sourceBadge === 'Live'
-            ? `Live opening pulled directly from ${item.source}. Apply early as active listings close once filled.`
-            : 'Rolling / official career portal listing. Confirm exact closing date directly on the employer site.'}
+              ? `Live opening pulled directly from ${item.source}. Apply early as active listings close once filled.`
+              : 'Official career portal listing. Confirm exact requirements and closing date directly on the employer site.'}
         </div>
+
+        {ageFlags.statusNote && (
+          <div className={styles.neutralNotice} role="note">
+            {ageFlags.statusNote}
+          </div>
+        )}
+
+        {elig && elig.verdict !== 'none' && (
+          <div className={styles.eligCard} role="region" aria-label="Eligibility check">
+            <div className={styles.eligCardHead}>
+              <span className={styles.filterLabel}>Am I eligible?</span>
+              <span
+                className={`${styles.tag} ${elig.verdict === 'likely-match'
+                    ? styles.eligMatch
+                    : elig.verdict === 'unlikely'
+                      ? styles.eligMismatch
+                      : styles.tagNeutralFlag
+                  }`}
+              >
+                {elig.verdict === 'likely-match'
+                  ? 'Looks like a match'
+                  : elig.verdict === 'unlikely'
+                    ? 'Likely mismatch'
+                    : 'Needs check'}
+              </span>
+            </div>
+            <ul className={styles.eligReasonList}>
+              {elig.reasons.map((r) => (
+                <li key={r.key} className={styles.eligReasonItem}>
+                  {r.status === 'match' ? (
+                    <CheckCircle2 size={13} className={styles.eligIconMatch} />
+                  ) : r.status === 'mismatch' ? (
+                    <AlertCircle size={13} className={styles.eligIconMismatch} />
+                  ) : (
+                    <HelpCircle size={13} className={styles.eligIconUnclear} />
+                  )}
+                  <span>{r.text}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div className={styles.metaTable}>
           <div className={styles.metaLine}>
-            <span className={styles.metaKey}>Type</span>
-            <span className={styles.metaVal}>{kind}</span>
+            <span className={styles.metaKey}>Category</span>
+            <span className={styles.metaVal}>{kind} · {item.type}</span>
+          </div>
+          <div className={styles.metaLine}>
+            <span className={styles.metaKey}>Employment Type</span>
+            <span className={styles.metaVal}>{item.employmentType || 'Not specified'}</span>
+          </div>
+          <div className={styles.metaLine}>
+            <span className={styles.metaKey}>Work Mode</span>
+            <span className={styles.metaVal}>{item.workMode || 'Not specified'}</span>
           </div>
           <div className={styles.metaLine}>
             <span className={styles.metaKey}>Experience</span>
-            <span className={styles.metaVal}>{item.experienceLevel || 'Not stated'}</span>
+            <span className={styles.metaVal}>
+              {item.experienceDetail && item.experienceDetail !== item.experienceLevel
+                ? `${item.experienceLevel} (${item.experienceDetail})`
+                : item.experienceLevel || 'Not specified'}
+            </span>
           </div>
           <div className={styles.metaLine}>
             <span className={styles.metaKey}>Batch</span>
             <span className={styles.metaVal}>
-              {item.batches && item.batches.length > 0 ? item.batches.join(', ') : 'All batches'}
+              {item.batches && item.batches.length > 0 ? item.batches.join(', ') : 'Not specified'}
             </span>
           </div>
           <div className={styles.metaLine}>
-            <span className={styles.metaKey}>Category</span>
-            <span className={styles.metaVal}>{item.type}</span>
-          </div>
-          <div className={styles.metaLine}>
             <span className={styles.metaKey}>Location</span>
-            <span className={styles.metaVal}>{item.location || (isIndiaMode ? 'India' : 'Global')}</span>
-          </div>
-          <div className={styles.metaLine}>
-            <span className={styles.metaKey}>Work Mode</span>
-            <span className={styles.metaVal}>{item.workMode || 'See posting'}</span>
+            <span className={styles.metaVal}>{item.location || 'Not specified'}</span>
           </div>
           <div className={styles.metaLine}>
             <span className={styles.metaKey}>Pay</span>
-            <span className={styles.metaVal}>{item.stipend}</span>
+            <span className={styles.metaVal}>{item.stipend || 'Not disclosed'}</span>
           </div>
           <div className={styles.metaLine}>
             <span className={styles.metaKey}>Source</span>
             <span className={styles.metaVal}>{item.source || 'Official Portal'}</span>
           </div>
+          {realDeadline && (
+            <div className={styles.metaLine}>
+              <span className={styles.metaKey}>Deadline</span>
+              <span className={styles.metaVal}>{formatShortDate(item.deadline)}</span>
+            </div>
+          )}
           <div className={styles.metaLine}>
-            <span className={styles.metaKey}>Target Date</span>
+            <span className={styles.metaKey}>Posted on</span>
             <span className={styles.metaVal}>
-              {formatShortDate(item.deadline)}
-              {item.isDeadlineEstimated ? ' (rolling)' : ''}
+              {formatShortDate(item.postedAt)}
+              {ageFlags.ageDays !== null ? ` (${ageFlags.ageLabel})` : ''}
             </span>
+          </div>
+          <div className={styles.metaLine}>
+            <span className={styles.metaKey}>Last verified</span>
+            <span className={styles.metaVal}>{formatShortDate(item.lastVerifiedAt)}</span>
           </div>
         </div>
 
@@ -805,11 +1180,11 @@ export default function CalendarClient({
           <div className={styles.secondaryActionsGrid}>
             <button
               type="button"
-              className={`${styles.secBtn} ${status ? styles.secBtnSaved : ''}`}
-              onClick={() => (status ? handleCycleStatus(item) : handleToggleSave(item))}
+              className={`${styles.secBtn} ${tracked ? styles.secBtnSaved : ''}`}
+              onClick={() => handleToggleSave(item)}
             >
-              <Bookmark size={13} fill={status ? 'currentColor' : 'none'} />
-              {status ? `${status}` : 'Save'}
+              <Bookmark size={13} fill={tracked ? 'currentColor' : 'none'} />
+              {tracked ? 'Remove' : 'Track Role'}
             </button>
             <button type="button" className={styles.secBtn} onClick={() => handleTailorCv(item)}>
               <Sparkles size={13} /> Tailor CV
@@ -834,6 +1209,64 @@ export default function CalendarClient({
               {syncingId === item.id ? 'Syncing...' : isSynced ? 'Synced' : 'Google Cal'}
             </button>
           </div>
+
+          {tracked && (
+            <div className={styles.trackerBox}>
+              <div className={styles.trackerRow}>
+                <label className={styles.trackerField}>
+                  <span className={styles.filterLabel}>Status</span>
+                  <FilterDropdown
+                    value={tracked.status}
+                    onChange={(v) => handleUpdateTracker(item, { status: v as TrackerStatus })}
+                    options={TRACKER_STATUSES.map((st) => ({ value: st, label: st }))}
+                    ariaLabel="Application status"
+                  />
+                </label>
+                <label className={styles.trackerField}>
+                  <span className={styles.filterLabel}>Follow-up date</span>
+                  <input
+                    type="date"
+                    value={tracked.followUpDate || ''}
+                    onChange={(e) => handleUpdateTracker(item, { followUpDate: e.target.value || undefined })}
+                    className={styles.reportSelect}
+                    aria-label="Follow-up reminder date"
+                  />
+                </label>
+              </div>
+              <input
+                type="text"
+                value={tracked.note || ''}
+                onChange={(e) => handleUpdateTracker(item, { note: e.target.value })}
+                placeholder="Quick note (e.g. referral asked, OA link)..."
+                className={styles.reportTextarea}
+                aria-label="Application note"
+              />
+              {tracked.followUpDate && (
+                <button
+                  type="button"
+                  className={styles.secBtn}
+                  onClick={() => {
+                    downloadFollowUpIcs(item, tracked);
+                    showToast('Downloaded follow-up reminder (.ics)', 'success');
+                  }}
+                >
+                  <Download size={12} /> Follow-up Reminder (.ics)
+                </button>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            className={styles.reportLinkBtn}
+            onClick={() => {
+              setReportingItem(item);
+              setReportReason('closed');
+              setReportDetails('');
+            }}
+          >
+            <Flag size={12} /> Report this listing
+          </button>
         </div>
       </>
     );
@@ -922,6 +1355,16 @@ export default function CalendarClient({
             >
               <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh
             </button>
+            <button
+              type="button"
+              className={styles.actionBtn}
+              onClick={() => {
+                setAlertsModalOpen(true);
+                setAlertResult(null);
+              }}
+            >
+              <Bell size={13} /> Alerts
+            </button>
             <button type="button" className={styles.actionBtn} onClick={handleShareView}>
               <Share2 size={13} /> Share
             </button>
@@ -958,10 +1401,109 @@ export default function CalendarClient({
                         setVisibleCount(40);
                       }}
                     >
-                      {k === 'Job' ? 'Full-time' : k}
+                      {k === 'Job'
+                        ? 'Full-time'
+                        : k === 'Saved'
+                          ? `Tracker (${Object.keys(trackerMap).length})${dueReminderCount > 0 ? ` · ${dueReminderCount} due` : ''}`
+                          : k}
                     </button>
                   ))}
                 </div>
+                {kindFilter === 'Saved' && (
+                  <div className={styles.segmentedWrap} style={{ marginTop: '6px' }}>
+                    {(['All', ...TRACKER_STATUSES, 'due'] as TrackerSubFilter[]).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        className={`${styles.pillBtn} ${trackerSubFilter === st ? styles.pillBtnActive : ''}`}
+                        onClick={() => setTrackerSubFilter(st)}
+                      >
+                        {st === 'due' ? `Due (${dueReminderCount})` : st}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className={styles.filterGroup}>
+                <button
+                  type="button"
+                  className={styles.eligToggleBtn}
+                  onClick={() => setEligOpen((o) => !o)}
+                  aria-expanded={eligOpen}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <UserCheck size={13} /> Am I eligible?
+                  </span>
+                  <span style={{ fontSize: '10.5px', opacity: 0.75 }}>
+                    {hasEligibilityProfile ? 'Active' : eligOpen ? 'Hide' : 'Check'}
+                  </span>
+                </button>
+                {eligOpen && (
+                  <div className={styles.eligPanel}>
+                    <FilterDropdown
+                      value={eligBatch}
+                      onChange={setEligBatch}
+                      options={[
+                        { value: '', label: 'Any batch' },
+                        ...['2024', '2025', '2026', '2027', '2028', '2029', '2030'].map((yr) => ({
+                          value: yr,
+                          label: `Batch ${yr}`,
+                        })),
+                      ]}
+                      placeholder="Any batch"
+                      ariaLabel="Your graduation batch"
+                    />
+                    <input
+                      type="text"
+                      value={eligDegree}
+                      onChange={(e) => setEligDegree(e.target.value)}
+                      placeholder="Degree (e.g. B.Tech CS, MBA)"
+                      className={styles.reportSelect}
+                      aria-label="Your degree"
+                    />
+                    <input
+                      type="text"
+                      value={eligSkills}
+                      onChange={(e) => setEligSkills(e.target.value)}
+                      placeholder="Skills (e.g. React, Python, SQL)"
+                      className={styles.reportSelect}
+                      aria-label="Your skills"
+                    />
+                    <input
+                      type="text"
+                      value={eligCity}
+                      onChange={(e) => setEligCity(e.target.value)}
+                      placeholder="City (e.g. Bengaluru)"
+                      className={styles.reportSelect}
+                      aria-label="Your city"
+                    />
+                    <label className={styles.eligCheckRow}>
+                      <input
+                        type="checkbox"
+                        checked={hideUnlikely}
+                        onChange={(e) => setHideUnlikely(e.target.checked)}
+                      />
+                      <span>Hide unlikely matches</span>
+                    </label>
+                    {hasEligibilityProfile && (
+                      <button
+                        type="button"
+                        className={styles.clearBtn}
+                        style={{ alignSelf: 'flex-start' }}
+                        onClick={() => {
+                          setEligBatch('');
+                          setEligDegree('');
+                          setEligSkills('');
+                          setEligCity('');
+                          setHideUnlikely(false);
+                        }}
+                      >
+                        Clear profile
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className={styles.filterGroup}>
@@ -984,11 +1526,12 @@ export default function CalendarClient({
                 <span className={styles.filterLabel}>Level</span>
                 <div className={styles.segmentedWrap}>
                   {([
-                    ['All', 'Any'],
-                    ['Fresher / 0–1 yr', 'Entry'],
+                    ['entry', 'Interns & 0–1 yr'],
+                    ['All', 'Any Level'],
                     ['1–3 yrs', '1–3y'],
                     ['3+ yrs', 'Senior'],
-                  ] as ['All' | ExperienceLevel, string][]).map(([val, label]) => (
+                    ['Not specified', 'Not specified'],
+                  ] as [ExpFilter, string][]).map(([val, label]) => (
                     <button
                       key={val}
                       type="button"
@@ -1002,13 +1545,15 @@ export default function CalendarClient({
               </div>
 
               <div className={styles.filterGroup}>
-                <span className={styles.filterLabel}>Deadline Window</span>
+                <span className={styles.filterLabel}>Posted Window</span>
                 <div className={styles.segmentedWrap}>
                   {([
                     ['All', 'Any'],
-                    ['today', 'Today'],
+                    ['today', '24h'],
                     ['3d', '3 Days'],
-                    ['7d', 'This Week'],
+                    ['7d', '7 Days'],
+                    ['30d', '30 Days'],
+                    ['has-deadline', 'Has deadline'],
                   ] as [WindowFilter, string][]).map(([val, label]) => (
                     <button
                       key={val}
@@ -1020,6 +1565,16 @@ export default function CalendarClient({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div className={styles.filterGroup}>
+                <span className={styles.filterLabel}>Employment Type</span>
+                <FilterDropdown
+                  value={employmentTypeFilter}
+                  onChange={(v) => setEmploymentTypeFilter(v as EmploymentTypeFilter)}
+                  options={employmentTypeOptions}
+                  ariaLabel="Filter by employment type"
+                />
               </div>
 
               <div className={styles.filterGroup}>
@@ -1126,7 +1681,9 @@ export default function CalendarClient({
                     const kind: OpportunityKind = item.opportunityType || 'Internship';
                     const isSelected = selectedItem?.id === item.id;
                     const isDirect = Boolean(item.source && DIRECT_ATS_SOURCES.has(item.source));
-                    const status = savedMap[item.id];
+                    const tracked = trackerMap[item.id];
+                    const ageFlags = computeListingAgeAndFlags(item);
+                    const rowElig = hasEligibilityProfile ? evaluateEligibility(item, eligibilityProfile) : null;
                     return (
                       <div
                         key={item.id}
@@ -1156,10 +1713,13 @@ export default function CalendarClient({
                             {isDirect && <span className={styles.verifiedDot} title={`Direct ${item.source} ATS`} />}
                           </div>
                           <div className={styles.rowMeta}>
-                            {item.company} · {item.location || (isIndiaMode ? 'India' : 'Global')}
+                            {item.company} · {item.location || 'Not specified'}
                           </div>
                           <div className={styles.rowBadges}>
                             <span className={`${styles.tag} ${getTagClass(kind)}`}>{kind}</span>
+                            {item.workMode && item.workMode !== 'Not specified' && (
+                              <span className={styles.tag}>{item.workMode}</span>
+                            )}
                             {isDirect && (
                               <span className={`${styles.tag} ${styles.tagDirect}`}>{item.source}</span>
                             )}
@@ -1168,11 +1728,48 @@ export default function CalendarClient({
                                 Batch {item.batches.length === 1 ? item.batches[0] : `${item.batches[0]}–${item.batches[item.batches.length - 1]}`}
                               </span>
                             )}
-                            {status && <span className={`${styles.tag} ${styles.tagInternship}`}>{status}</span>}
+                            {ageFlags.isReposted && (
+                              <span className={`${styles.tag} ${styles.tagNeutralFlag}`} title="Seen before with an earlier posting date">
+                                Reposted
+                              </span>
+                            )}
+                            {ageFlags.isStale && (
+                              <span className={`${styles.tag} ${styles.tagNeutralFlag}`} title={ageFlags.statusNote || 'Older listing'}>
+                                {ageFlags.ageLabel}
+                              </span>
+                            )}
+                            {rowElig && rowElig.verdict !== 'none' && (
+                              <span
+                                className={`${styles.tag} ${rowElig.verdict === 'likely-match'
+                                    ? styles.eligMatch
+                                    : rowElig.verdict === 'unlikely'
+                                      ? styles.eligMismatch
+                                      : styles.tagNeutralFlag
+                                  }`}
+                              >
+                                {rowElig.verdict === 'likely-match'
+                                  ? 'Match'
+                                  : rowElig.verdict === 'unlikely'
+                                    ? 'Unlikely'
+                                    : 'Check'}
+                              </span>
+                            )}
+                            {tracked && (
+                              <span className={`${styles.tag} ${styles.tagInternship}`}>
+                                {tracked.status}
+                                {isFollowUpDue(tracked.followUpDate) ? ' · Due' : ''}
+                              </span>
+                            )}
                           </div>
                         </div>
                         <div className={styles.rowRight}>
-                          <span>{formatShortDate(item.deadline)}</span>
+                          <span title={hasRealDeadline(item) ? 'Source deadline' : `Posted ${ageFlags.ageLabel}`}>
+                            {hasRealDeadline(item)
+                              ? `Due ${formatCompactDate(item.deadline)}`
+                              : ageFlags.ageDays !== null
+                                ? ageFlags.ageLabel
+                                : formatCompactDate(item.postedAt)}
+                          </span>
                           <a
                             href={item.applyUrl}
                             target="_blank"
@@ -1291,53 +1888,50 @@ export default function CalendarClient({
               <span className={styles.legendItem}>
                 <span className={styles.legendDot} style={{ background: '#8b5cf6' }} /> New Grad
               </span>
-              <span style={{ opacity: 0.7 }}>· {filteredItems.length} open</span>
+              <span style={{ opacity: 0.75 }}>· Dates show Deadline when listed, otherwise Posted on</span>
             </div>
           </div>
 
           <div className={styles.weekdayRow}>
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-                <div key={d} className={styles.weekdayCell}>{d}</div>
-              ))}
-            </div>
-            <div className={styles.daysGrid}>
-              {Array.from({ length: firstWeekday }).map((_, i) => (
-                <div key={`empty-${i}`} className={`${styles.dayCell} ${styles.dayCellEmpty}`} />
-              ))}
-              {Array.from({ length: daysInMonth }).map((_, idx) => {
-                const day = idx + 1;
-                const cellDate = new Date(year, monthIdx, day);
-                const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-                const isPastDay = cellDate < todayStart;
-                const list = isPastDay ? [] : itemsByDay[day] || [];
-                const isToday = isCurrentMonth && today.getDate() === day;
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    disabled={isPastDay}
-                    className={`${styles.dayCell} ${isToday ? styles.dayCellToday : ''} ${isPastDay ? styles.dayCellPast : ''}`}
-                    onClick={() => {
-                      if (!isPastDay && list.length > 0) {
-                        setSelectedDay(day);
-                        setModalSearch('');
-                      }
-                    }}
-                  >
-                    <div className={styles.dayHeader}>
-                      <span className={isToday ? styles.dayNumToday : styles.dayNum}>{day}</span>
-                      {list.length > 0 && <span className={styles.dayCount}>{list.length}</span>}
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+              <div key={d} className={styles.weekdayCell}>{d}</div>
+            ))}
+          </div>
+          <div className={styles.daysGrid}>
+            {Array.from({ length: firstWeekday }).map((_, i) => (
+              <div key={`empty-${i}`} className={`${styles.dayCell} ${styles.dayCellEmpty}`} />
+            ))}
+            {Array.from({ length: daysInMonth }).map((_, idx) => {
+              const day = idx + 1;
+              const list = itemsByDay[day] || [];
+              const isToday = isCurrentMonth && today.getDate() === day;
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  className={`${styles.dayCell} ${isToday ? styles.dayCellToday : ''}`}
+                  onClick={() => {
+                    if (list.length > 0) {
+                      setSelectedDay(day);
+                      setModalSearch('');
+                    }
+                  }}
+                >
+                  <div className={styles.dayHeader}>
+                    <span className={isToday ? styles.dayNumToday : styles.dayNum}>{day}</span>
+                    {list.length > 0 && <span className={styles.dayCount}>{list.length}</span>}
+                  </div>
+                  {list.slice(0, 3).map(({ item: op, dateKind }) => (
+                    <div key={op.id} className={`${styles.chip} ${getChipClass(op.opportunityType)}`}>
+                      {dateKind === 'Deadline' ? 'Due · ' : 'Posted · '}
+                      {op.company} · {op.title}
                     </div>
-                    {list.slice(0, 3).map((op) => (
-                      <div key={op.id} className={`${styles.chip} ${getChipClass(op.opportunityType)}`}>
-                        {op.company} · {op.title}
-                      </div>
-                    ))}
-                    {list.length > 3 && <span className={styles.moreChip}>+{list.length - 3} more</span>}
-                  </button>
-                );
-              })}
-            </div>
+                  ))}
+                  {list.length > 3 && <span className={styles.moreChip}>+{list.length - 3} more</span>}
+                </button>
+              );
+            })}
+          </div>
         </section>
       )}
 
@@ -1406,7 +2000,7 @@ export default function CalendarClient({
                   className={styles.searchInput}
                 />
               </div>
-              {selectedDayItems.map((item) => (
+              {selectedDayItems.map(({ item, dateKind }) => (
                 <div
                   key={item.id}
                   role="button"
@@ -1434,7 +2028,7 @@ export default function CalendarClient({
                   <div className={styles.rowMain}>
                     <div className={styles.rowTitle}>{item.title}</div>
                     <div className={styles.rowMeta}>
-                      {item.company} · {item.location || (isIndiaMode ? 'India' : 'Global')}
+                      {dateKind === 'Deadline' ? 'Deadline' : 'Posted'} · {item.company} · {item.location || 'Not specified'}
                     </div>
                   </div>
                   <a
@@ -1455,11 +2049,196 @@ export default function CalendarClient({
         </div>
       )}
 
+      {/* Report Listing Modal */}
+      {reportingItem && (
+        <div
+          className={styles.modalBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Report this listing"
+          onClick={() => setReportingItem(null)}
+        >
+          <div className={styles.modalPanel} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.modalHeader}>
+              <div>
+                <h2 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Report this listing</h2>
+                <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+                  {reportingItem.title} · {reportingItem.company}
+                </p>
+              </div>
+              <button
+                type="button"
+                className={styles.actionBtn}
+                onClick={() => setReportingItem(null)}
+                aria-label="Close report dialog"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <form className={styles.modalBody} onSubmit={handleSubmitReport}>
+              <div className={styles.filterGroup} style={{ gap: '6px' }}>
+                <span className={styles.filterLabel}>Reason</span>
+                <FilterDropdown
+                  value={reportReason}
+                  onChange={setReportReason}
+                  options={[
+                    { value: 'closed', label: 'Role is closed / filled' },
+                    { value: 'wrong-info', label: 'Wrong title, batch, location, or experience' },
+                    { value: 'broken-link', label: 'Broken apply link' },
+                    { value: 'duplicate', label: 'Duplicate listing' },
+                    { value: 'spam-scam', label: 'Suspicious / spam posting' },
+                    { value: 'other', label: 'Other issue' },
+                  ]}
+                  ariaLabel="Report reason"
+                />
+              </div>
+
+              <label className={styles.filterGroup} style={{ gap: '6px' }}>
+                <span className={styles.filterLabel}>Details (optional)</span>
+                <textarea
+                  value={reportDetails}
+                  onChange={(e) => setReportDetails(e.target.value)}
+                  placeholder="Share what looks wrong so we can verify faster..."
+                  rows={3}
+                  maxLength={1000}
+                  className={styles.reportTextarea}
+                />
+              </label>
+
+              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '6px' }}>
+                <button
+                  type="button"
+                  className={styles.actionBtn}
+                  onClick={() => setReportingItem(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className={styles.applyCta}
+                  style={{ width: 'auto', padding: '8px 16px' }}
+                  disabled={reportSubmitting}
+                >
+                  {reportSubmitting ? 'Submitting...' : 'Submit Report'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Opt-in Job Alerts Modal */}
+      {alertsModalOpen && (
+        <div
+          className={styles.modalBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Job Calendar Email Alerts"
+          onClick={() => setAlertsModalOpen(false)}
+        >
+          <div className={styles.modalPanel} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.modalHeader}>
+              <div>
+                <h2 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Opt-in Job Alerts</h2>
+                <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+                  Pre-filled from your current filters · one-click unsubscribe anytime
+                </p>
+              </div>
+              <button
+                type="button"
+                className={styles.actionBtn}
+                onClick={() => setAlertsModalOpen(false)}
+                aria-label="Close alerts dialog"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <form className={styles.modalBody} onSubmit={handleSubmitAlerts}>
+              <div className={styles.neutralNotice} style={{ marginBottom: 0 }}>
+                <strong>Alert filter:</strong> {isIndiaMode ? 'India & remote open to India' : 'Global'} ·{' '}
+                {expFilter === 'entry' ? 'Interns & 0–1 yr' : expFilter}
+                {eligBatch || batchFilter !== 'All' ? ` · Batch ${eligBatch || batchFilter}` : ''}
+                {eligCity || locationFilter !== 'All' ? ` · ${eligCity || locationFilter}` : ''}
+                {workModeFilter !== 'All' ? ` · ${workModeFilter}` : ''}
+              </div>
+
+              <label className={styles.filterGroup} style={{ gap: '6px' }}>
+                <span className={styles.filterLabel}>Email address</span>
+                <input
+                  type="email"
+                  required
+                  value={alertEmail}
+                  onChange={(e) => setAlertEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className={styles.reportSelect}
+                />
+              </label>
+
+              <label className={styles.eligCheckRow}>
+                <input
+                  type="checkbox"
+                  checked={alertConsent}
+                  onChange={(e) => setAlertConsent(e.target.checked)}
+                  required
+                />
+                <span>
+                  I opt in to Job Calendar email alerts and agree to the{' '}
+                  <Link href="/privacy" style={{ textDecoration: 'underline', color: 'var(--text-primary)' }}>
+                    Privacy Policy
+                  </Link>
+                  . Every email includes a one-click unsubscribe link.
+                </span>
+              </label>
+
+              {alertResult && (
+                <div
+                  className={styles.neutralNotice}
+                  role="status"
+                  style={{
+                    marginBottom: 0,
+                    borderColor: alertResult.ok ? 'rgba(132, 204, 22, 0.45)' : 'rgba(239, 68, 68, 0.45)',
+                  }}
+                >
+                  <div>{alertResult.message}</div>
+                  {alertResult.unsubscribePath && (
+                    <div style={{ marginTop: '6px' }}>
+                      <a
+                        href={alertResult.unsubscribePath}
+                        style={{ color: 'var(--text-primary)', textDecoration: 'underline', fontSize: '11.5px' }}
+                      >
+                        Test one-click unsubscribe link
+                      </a>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '4px' }}>
+                <button
+                  type="button"
+                  className={styles.actionBtn}
+                  onClick={() => setAlertsModalOpen(false)}
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  className={styles.applyCta}
+                  style={{ width: 'auto', padding: '8px 16px' }}
+                  disabled={alertSubmitting}
+                >
+                  {alertSubmitting ? 'Saving...' : 'Subscribe'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {toast && (
         <div
-          className={`${styles.toast} ${
-            toast.type === 'success' ? styles.toastSuccess : toast.type === 'error' ? styles.toastError : ''
-          }`}
+          className={`${styles.toast} ${toast.type === 'success' ? styles.toastSuccess : toast.type === 'error' ? styles.toastError : ''
+            }`}
           role="status"
         >
           {toast.text}

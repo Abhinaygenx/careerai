@@ -2,6 +2,7 @@ import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import CalendarClient from './CalendarClient';
 import { getCalendarFeed } from '@/lib/internships';
+import { prioritizeRolesForSsr } from '@/lib/jobNormalizer.mjs';
 import { Suspense } from 'react';
 
 export const revalidate = 300; // Re-read fresh snapshot at most every 5 min
@@ -21,6 +22,9 @@ export default async function JobCalendarPage({ searchParams }: PageProps) {
 
   const feed = await getCalendarFeed(month, isIndia);
   const directAtsTotal = feed.items.filter((i) => i.source && DIRECT_ATS.has(i.source)).length;
+  // Prioritize Internships, New Grad, and Fresher roles (plus non-senior "Not specified") in SSR
+  // so active roles like "Product Management Intern" are always included on initial load.
+  const ssrItems = prioritizeRolesForSsr(feed.items, 350);
 
   return (
     <>
@@ -34,7 +38,7 @@ export default async function JobCalendarPage({ searchParams }: PageProps) {
           }
         >
           <CalendarClient
-            initialInternships={feed.items.slice(0, 150)}
+            initialInternships={ssrItems}
             initialMonth={month}
             isIndia={isIndia}
             initialSyncedAt={feed.syncedAt}

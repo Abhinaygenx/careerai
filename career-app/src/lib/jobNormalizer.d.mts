@@ -90,6 +90,7 @@ export function hasSeniorTitle(rawTitle?: string | null): boolean;
 export function cleanJobTitle(rawTitle?: string | null): string;
 export function cleanLocation(rawLocation?: string | null): string;
 export function isIndiaLocation(loc?: string | null): boolean;
+export function prioritizeRolesForSsr<T extends { opportunityType?: string; experienceLevel?: string; title?: string; postedAt?: string | null; raw?: { title?: string } | null }>(items: T[], maxCount?: number): T[];
 export function isExplicitlyGlobalLocation(loc?: string | null): boolean;
 export function isIndiaEligibleRemote(loc?: string | null, description?: string | null): boolean;
 export function getCategory(title?: string | null, category?: string | null): 'Tech' | 'Finance' | 'Design' | 'Marketing';

@@ -11,6 +11,7 @@ import {
   extractExplicitDeadline,
   isIndiaLocation,
   isIndiaEligibleRemote,
+  prioritizeRolesForSsr,
   normalizeJobRecord,
   computeListingAgeAndFlags,
   detectRepost,
@@ -187,13 +188,29 @@ test('Title and location cleaning + India eligibility rules', () => {
 
   assert.equal(isIndiaLocation('Bengaluru, India'), true);
   assert.equal(isIndiaLocation('Indianapolis, IN, USA'), false);
+  assert.equal(isIndiaLocation('Indiana'), false);
+  assert.equal(isIndiaLocation('Indiana, USA'), false);
   assert.equal(isIndiaLocation('Lafayette, IN'), false);
   assert.equal(isIndiaLocation('Jasper, IN'), false);
   assert.equal(isIndiaLocation('South Bend, IN, United States'), false);
   assert.equal(isIndiaLocation('West Lafayette, IN'), false);
+  // Multi-location entries checked independently — India MUST pass even alongside Canada/US!
+  assert.equal(isIndiaLocation('Remote, Canada; Remote, India; Remote, United States'), true);
+  assert.equal(isIndiaLocation('New York, US; Bengaluru, India'), true);
+  assert.equal(isIndiaLocation('New York, US; South Bend, IN, United States'), false);
   assert.equal(cleanLocation('Lafayette, IN'), 'Lafayette, IN');
   assert.equal(cleanLocation('South Bend, IN, United States'), 'South Bend, IN, United States');
   assert.equal(cleanLocation('Bengaluru, IN'), 'Bengaluru, India');
+  // SpeedyApply ambiguous "Global" role has workMode='Not specified', so must NOT be treated as remote India-eligible
+  const ambigGlobal = normalizeJobRecord({
+    id: 'sa-int-global',
+    title: 'Software Engineering Intern',
+    company: 'GE Vernova',
+    location: 'Global',
+    source: 'SpeedyApply',
+    opportunityType: 'Internship',
+  });
+  assert.equal(ambigGlobal.workMode, NOT_SPECIFIED);
   assert.equal(isIndiaEligibleRemote('Remote - US only'), false);
   assert.equal(isIndiaEligibleRemote('Remote (EMEA)'), false);
   assert.equal(isIndiaEligibleRemote('Remote (Worldwide)'), true);
@@ -332,4 +349,34 @@ test('Phase 3: Alert unsubscribe HMAC tokens verify and reject tampering', () =>
   assert.equal(verified.subId, 'sub-123');
   assert.equal(verifyUnsubscribeToken(token, 'wrong-secret'), null);
   assert.equal(verifyUnsubscribeToken(`${token}x`, 'unit-test-secret'), null);
+});
+
+test('SSR prioritization keeps Internships & Product Management Intern ahead of senior roles', () => {
+  const rows = [
+    ...Array.from({ length: 160 }, (_, i) => ({
+      id: `sr-${i}`,
+      title: `Senior Engineer ${i}`,
+      opportunityType: 'Job',
+      experienceLevel: '3+ yrs',
+      postedAt: '2026-12-26T00:00:00.000Z',
+    })),
+    {
+      id: 'unspec-1',
+      title: 'SAP Consultant',
+      opportunityType: 'Job',
+      experienceLevel: 'Not specified',
+      postedAt: '2026-12-20T00:00:00.000Z',
+    },
+    {
+      id: 'pm-intern',
+      title: 'Product Management Intern',
+      opportunityType: 'Internship',
+      experienceLevel: 'Fresher / 0–1 yr',
+      postedAt: '2026-11-04T00:00:00.000Z',
+    },
+  ];
+  const ssr = prioritizeRolesForSsr(rows, 50);
+  assert.equal(ssr[0].id, 'pm-intern');
+  assert.equal(ssr[1].id, 'unspec-1');
+  assert.equal(ssr.length, 50);
 });

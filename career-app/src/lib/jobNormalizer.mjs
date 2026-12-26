@@ -280,25 +280,57 @@ export function cleanLocation(rawLocation) {
   return out;
 }
 
-export function isIndiaLocation(loc) {
-  const raw = String(loc || '');
+const US_INDIANA_ENTRY_RE =
+  /\b(united\s+states|u\.s\.a?\.?|usa|indiana|indianapolis|lafayette|west\s+lafayette|jasper|evansville|newburgh|fort\s+wayne|south\s+bend|bloomington|carmel|fishers|muncie|kokomo|elkhart|terre\s+haute)\b/i;
+
+const INDIA_PLACE_WORD_RE =
+  /\b(india|bengaluru|bangalore|mumbai|pune|hyderabad|noida|gurugram|gurgaon|chennai|delhi|ncr|kolkata|coimbatore|kochi|ahmedabad|jaipur|indore|patna|chandigarh|trivandrum|thiruvananthapuram|bhubaneswar|nagpur|vadodara|surat|mysuru|mysore|mangaluru|mangalore|karnataka|maharashtra|telangana|tamil\s+nadu|uttar\s+pradesh|haryana|west\s+bengal)\b/i;
+
+function isSingleIndiaLocationEntry(entry) {
+  const raw = String(entry || '').trim();
+  if (!raw) return false;
   const cleaned = raw
     .toLowerCase()
     .replace(/\b(in[\s-]?office|in[\s-]?person|sign[\s-]?in|log[\s-]?in|built[\s-]?in)\b/g, ' ');
-  if (/\b(united\s+states|u\.s\.a?\.?|usa|indiana|indianapolis|lafayette|west\s+lafayette|jasper|evansville|newburgh|fort\s+wayne|south\s+bend|bloomington|carmel|fishers|muncie|kokomo|elkhart|terre\s+haute)\b/.test(cleaned)) {
-    return false;
-  }
-  const kw = [
-    'india', 'bengaluru', 'bangalore', 'mumbai', 'pune', 'hyderabad',
-    'noida', 'gurugram', 'gurgaon', 'chennai', 'delhi', 'ncr', 'kolkata',
-    'coimbatore', 'kochi', 'ahmedabad', 'jaipur', 'indore', 'patna',
-    'chandigarh', 'trivandrum', 'thiruvananthapuram', 'bhubaneswar',
-    'nagpur', 'vadodara', 'surat', 'mysuru', 'mysore', 'mangaluru', 'mangalore',
-    'karnataka', 'maharashtra', 'telangana', 'tamil nadu', 'uttar pradesh', 'haryana', 'west bengal',
-  ];
-  if (kw.some((k) => cleaned.includes(k))) return true;
+  // Reject US/Indiana entries individually (strict word boundary ensures "indiana" never matches "india")
+  if (US_INDIANA_ENTRY_RE.test(cleaned)) return false;
+  if (INDIA_PLACE_WORD_RE.test(cleaned)) return true;
   // Match explicit ", IND" suffix only (bare ", IN" is ambiguous with Indiana, USA)
   return /(?:,\s*|-\s*|\(\s*)IND(?:\s|$|,|\))/.test(raw);
+}
+
+/**
+ * Checks India eligibility PER location entry (split on ';', '|', '/', or newlines)
+ * so "Remote, Canada; Remote, India; Remote, United States" returns true while
+ * "South Bend, IN, United States", "Lafayette, IN", and "Indiana" return false.
+ */
+export function isIndiaLocation(loc) {
+  const entries = String(loc || '').split(/[;|\n/]+/);
+  return entries.some((entry) => isSingleIndiaLocationEntry(entry));
+}
+
+/**
+ * Prioritizes Internships, New Grad, and Fresher (0–1 yr) roles before non-senior "Not specified"
+ * and senior roles so SSR initial payloads always contain active student/fresher openings.
+ */
+export function prioritizeRolesForSsr(items, maxCount = 300) {
+  if (!Array.isArray(items)) return [];
+  const tier = (item) => {
+    const kind = item?.opportunityType || 'Job';
+    if (kind === 'Internship') return 0;
+    if (kind === 'New Grad') return 1;
+    if (item?.experienceLevel === 'Fresher / 0–1 yr') return 2;
+    if (item?.experienceLevel === NOT_SPECIFIED && !hasSeniorTitle(item?.raw?.title || item?.title || '')) return 3;
+    return 4;
+  };
+  const ranked = [...items].sort((a, b) => {
+    const td = tier(a) - tier(b);
+    if (td !== 0) return td;
+    const ap = a?.postedAt ? new Date(a.postedAt).getTime() : 0;
+    const bp = b?.postedAt ? new Date(b.postedAt).getTime() : 0;
+    return bp - ap;
+  });
+  return ranked.slice(0, maxCount);
 }
 
 export function isExplicitlyGlobalLocation(loc) {

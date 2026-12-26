@@ -30,6 +30,7 @@ import type { BatchYear, EmploymentType, ExperienceLevel, Internship, Opportunit
 import {
   computeListingAgeAndFlags,
   evaluateEligibility,
+  hasSeniorTitle,
   migrateTrackerMap,
 } from '@/lib/jobNormalizer.mjs';
 import type { TrackerEntry, TrackerStatus } from '@/lib/jobNormalizer.mjs';
@@ -165,7 +166,7 @@ function downloadIcsFile(item: Internship) {
     `Location: ${item.location || 'Not specified'}`,
     `Pay: ${item.stipend || 'Not disclosed'}`,
     `Deadline: ${realDeadline ? formatShortDate(item.deadline as string) : 'Not disclosed by source'}`,
-    `Posted on: ${item.postedAt ? formatShortDate(item.postedAt) : 'Not specified'}`,
+    `Posted on: ${item.postedAt ? formatShortDate(item.postedAt) : 'Posting date unknown'}`,
     `Last verified: ${item.lastVerifiedAt ? formatShortDate(item.lastVerifiedAt) : 'Not specified'}`,
     `Apply: ${item.applyUrl}`,
     'Tracked on careerstart.in Job Calendar',
@@ -905,14 +906,99 @@ export default function CalendarClient({
     eligibilityProfile,
   ]);
 
-  // Keep selected item in sync with filtered list
-  const selectedIndex = useMemo(() => {
-    if (filteredItems.length === 0) return -1;
-    const idx = selectedId ? filteredItems.findIndex((i) => i.id === selectedId) : -1;
-    return idx >= 0 ? idx : 0;
-  }, [filteredItems, selectedId]);
+  // Second clearly labelled section on default view: non-senior roles with "Not specified" experience
+  const unspecifiedSecondaryItems = useMemo(() => {
+    if (expFilter !== 'entry') return [];
+    const q = searchQuery.trim().toLowerCase();
+    const list = activeItems.filter((item) => {
+      if ((item.experienceLevel || 'Not specified') !== 'Not specified') return false;
+      const kind: OpportunityKind = item.opportunityType || 'Job';
+      if (kind === 'Internship' || kind === 'New Grad') return false;
+      if (hasSeniorTitle(item.raw?.title || item.title)) return false;
 
-  const selectedItem = selectedIndex >= 0 ? filteredItems[selectedIndex] : null;
+      const tracked = trackerMap[item.id];
+      if (kindFilter === 'Saved') {
+        if (!tracked) return false;
+        if (trackerSubFilter === 'due' && !isFollowUpDue(tracked.followUpDate)) return false;
+        if (trackerSubFilter !== 'All' && trackerSubFilter !== 'due' && tracked.status !== trackerSubFilter) return false;
+      } else if (kindFilter !== 'All' && kind !== kindFilter) {
+        return false;
+      }
+      if (batchFilter !== 'All' && !item.batches?.includes(batchFilter)) return false;
+      if (categoryFilter !== 'All' && item.type !== categoryFilter) return false;
+      if (locationFilter !== 'All') {
+        const primary = extractPrimaryLocation(item.location).toLowerCase();
+        const full = (item.location || '').toLowerCase();
+        const needle = locationFilter.toLowerCase();
+        if (needle === 'remote') {
+          if (item.workMode !== 'Remote' && !full.includes('remote')) return false;
+        } else if (primary !== needle && !full.includes(needle)) {
+          return false;
+        }
+      }
+      if (sourceFilter !== 'All' && (item.source || 'Official Portal') !== sourceFilter) return false;
+      if (workModeFilter !== 'All' && (item.workMode || 'Not specified') !== workModeFilter) return false;
+      if (employmentTypeFilter !== 'All' && (item.employmentType || 'Not specified') !== employmentTypeFilter) return false;
+      if (hideUnlikely && hasEligibilityProfile) {
+        const elig = evaluateEligibility(item, eligibilityProfile);
+        if (elig.verdict === 'unlikely') return false;
+      }
+      if (windowFilter === 'has-deadline') {
+        if (!hasRealDeadline(item)) return false;
+      } else if (windowFilter !== 'All') {
+        if (!item.postedAt) return false;
+        const posted = new Date(item.postedAt);
+        if (isNaN(posted.getTime())) return false;
+        const ageDays = (Date.now() - posted.getTime()) / 86400000;
+        if (windowFilter === 'today' && ageDays > 1) return false;
+        if (windowFilter === '3d' && ageDays > 3) return false;
+        if (windowFilter === '7d' && ageDays > 7) return false;
+        if (windowFilter === '30d' && ageDays > 30) return false;
+      }
+      if (q) {
+        const hay = `${item.title} ${item.company} ${item.location || ''} ${item.source || ''} ${item.type} ${item.employmentType || ''} ${item.workMode || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    list.sort((a, b) => {
+      const ap = a.postedAt ? new Date(a.postedAt).getTime() : 0;
+      const bp = b.postedAt ? new Date(b.postedAt).getTime() : 0;
+      return bp - ap;
+    });
+    return list;
+  }, [
+    activeItems,
+    expFilter,
+    kindFilter,
+    trackerSubFilter,
+    batchFilter,
+    categoryFilter,
+    locationFilter,
+    sourceFilter,
+    workModeFilter,
+    employmentTypeFilter,
+    windowFilter,
+    searchQuery,
+    trackerMap,
+    hideUnlikely,
+    hasEligibilityProfile,
+    eligibilityProfile,
+  ]);
+
+  const combinedFeedItems = useMemo(
+    () => (expFilter === 'entry' ? [...filteredItems, ...unspecifiedSecondaryItems] : filteredItems),
+    [expFilter, filteredItems, unspecifiedSecondaryItems]
+  );
+
+  // Keep selected item in sync with filtered list (+ secondary section)
+  const selectedIndex = useMemo(() => {
+    if (combinedFeedItems.length === 0) return -1;
+    const idx = selectedId ? combinedFeedItems.findIndex((i) => i.id === selectedId) : -1;
+    return idx >= 0 ? idx : 0;
+  }, [combinedFeedItems, selectedId]);
+
+  const selectedItem = selectedIndex >= 0 ? combinedFeedItems[selectedIndex] : null;
 
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1157,8 +1243,14 @@ export default function CalendarClient({
           <div className={styles.metaLine}>
             <span className={styles.metaKey}>Posted on</span>
             <span className={styles.metaVal}>
-              {formatShortDate(item.postedAt)}
-              {ageFlags.ageDays !== null ? ` (${ageFlags.ageLabel})` : ''}
+              {item.postedAt ? (
+                <>
+                  {formatShortDate(item.postedAt)}
+                  {ageFlags.ageDays !== null ? ` (${ageFlags.ageLabel})` : ''}
+                </>
+              ) : (
+                'Posting date unknown'
+              )}
             </span>
           </div>
           <div className={styles.metaLine}>
@@ -1626,7 +1718,11 @@ export default function CalendarClient({
           {/* Center Column: Role Feed */}
           <div className={styles.feedColumn}>
             <div className={styles.paneHeader}>
-              <span>{filteredItems.length} Roles</span>
+              <span>
+                {loading || !snapshotHydrated
+                  ? 'Loading roles...'
+                  : `${filteredItems.length} ${filteredItems.length === 1 ? 'Role' : 'Roles'}`}
+              </span>
               <div style={{ width: '165px' }}>
                 <FilterDropdown
                   value={sortBy}
@@ -1654,29 +1750,46 @@ export default function CalendarClient({
             </div>
 
             <div className={styles.feedScroll}>
-              {loading ? (
+              {loading || !snapshotHydrated ? (
                 <div className={styles.emptyState}>
                   <p style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
                     Loading {isIndiaMode ? 'India' : 'Global'} openings...
                   </p>
                   <p style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
-                    Syncing direct ATS boards and live feeds
+                    Fetching full verified snapshot before displaying counts
                   </p>
                 </div>
-              ) : filteredItems.length === 0 ? (
+              ) : filteredItems.length === 0 && unspecifiedSecondaryItems.length === 0 ? (
                 <div className={styles.emptyState}>
                   <p style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
                     No matching roles
                   </p>
                   <p style={{ fontSize: '13px', marginBottom: '14px' }}>
-                    Try resetting filters or switching India / Global.
+                    Try widening your filters or switching India / Global.
                   </p>
                   <button type="button" className={styles.actionBtn} onClick={clearAllFilters}>
-                    Reset Filters
+                    Widen Filters
                   </button>
                 </div>
               ) : (
                 <>
+                  {filteredItems.length > 0 && filteredItems.length < 10 && (
+                    <div className={styles.widenBanner}>
+                      <span>
+                        Only {filteredItems.length} {filteredItems.length === 1 ? 'role' : 'roles'} match your current filters.
+                      </span>
+                      <button
+                        type="button"
+                        className={styles.actionBtn}
+                        onClick={() => {
+                          if (expFilter !== 'All') setExpFilter('All');
+                          else clearAllFilters();
+                        }}
+                      >
+                        Widen filters
+                      </button>
+                    </div>
+                  )}
                   {filteredItems.slice(0, visibleCount).map((item) => {
                     const kind: OpportunityKind = item.opportunityType || 'Internship';
                     const isSelected = selectedItem?.id === item.id;
@@ -1763,12 +1876,20 @@ export default function CalendarClient({
                           </div>
                         </div>
                         <div className={styles.rowRight}>
-                          <span title={hasRealDeadline(item) ? 'Source deadline' : `Posted ${ageFlags.ageLabel}`}>
+                          <span
+                            title={
+                              hasRealDeadline(item)
+                                ? 'Source deadline'
+                                : item.postedAt
+                                  ? `Posted ${ageFlags.ageLabel}`
+                                  : 'Posting date unknown'
+                            }
+                          >
                             {hasRealDeadline(item)
                               ? `Due ${formatCompactDate(item.deadline)}`
                               : ageFlags.ageDays !== null
                                 ? ageFlags.ageLabel
-                                : formatCompactDate(item.postedAt)}
+                                : 'Date unknown'}
                           </span>
                           <a
                             href={item.applyUrl}
@@ -1795,6 +1916,94 @@ export default function CalendarClient({
                         Load more ({filteredItems.length - visibleCount} remaining)
                       </button>
                     </div>
+                  )}
+
+                  {expFilter === 'entry' && unspecifiedSecondaryItems.length > 0 && (
+                    <>
+                      <div className={styles.sectionDividerHead} role="region" aria-label="Experience not specified roles">
+                        <span className={styles.sectionDividerTitle}>
+                          Experience not specified — check role details ({unspecifiedSecondaryItems.length})
+                        </span>
+                        <span className={styles.sectionDividerSub}>
+                          These non-senior roles don&apos;t list required years of experience in the source posting. They are not labelled as fresher roles.
+                        </span>
+                      </div>
+                      {unspecifiedSecondaryItems.slice(0, 40).map((item) => {
+                        const isSelected = selectedItem?.id === item.id;
+                        const isDirect = Boolean(item.source && DIRECT_ATS_SOURCES.has(item.source));
+                        const ageFlags = computeListingAgeAndFlags(item);
+                        return (
+                          <div
+                            key={`unspec-${item.id}`}
+                            role="button"
+                            tabIndex={0}
+                            className={`${styles.feedRow} ${isSelected ? styles.feedRowActive : ''}`}
+                            onClick={() => {
+                              setSelectedId(item.id);
+                              if (typeof window !== 'undefined' && window.innerWidth <= 1120) {
+                                setMobileDrawerOpen(true);
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setSelectedId(item.id);
+                                if (typeof window !== 'undefined' && window.innerWidth <= 1120) {
+                                  setMobileDrawerOpen(true);
+                                }
+                              }
+                            }}
+                          >
+                            <div className={styles.monogram}>{getInitials(item.company)}</div>
+                            <div className={styles.rowMain}>
+                              <div className={styles.rowTitleLine}>
+                                <span className={styles.rowTitle}>{item.title}</span>
+                                {isDirect && <span className={styles.verifiedDot} title={`Direct ${item.source} ATS`} />}
+                              </div>
+                              <div className={styles.rowMeta}>
+                                {item.company} · {item.location || 'Not specified'}
+                              </div>
+                              <div className={styles.rowBadges}>
+                                <span className={`${styles.tag} ${styles.tagNeutralFlag}`}>Exp: Not specified</span>
+                                {item.workMode && item.workMode !== 'Not specified' && (
+                                  <span className={styles.tag}>{item.workMode}</span>
+                                )}
+                                {isDirect && (
+                                  <span className={`${styles.tag} ${styles.tagDirect}`}>{item.source}</span>
+                                )}
+                              </div>
+                            </div>
+                            <div className={styles.rowRight}>
+                              <span title={item.postedAt ? `Posted ${ageFlags.ageLabel}` : 'Posting date unknown'}>
+                                {ageFlags.ageDays !== null ? ageFlags.ageLabel : 'Date unknown'}
+                              </span>
+                              <a
+                                href={item.applyUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={styles.rowArrowLink}
+                                onClick={(e) => e.stopPropagation()}
+                                aria-label={`Open ${item.title} at ${item.company}`}
+                                title="Open official posting"
+                              >
+                                <ArrowUpRight size={14} />
+                              </a>
+                            </div>
+                          </div>
+                        );
+                      })}
+                      {unspecifiedSecondaryItems.length > 40 && (
+                        <div className={styles.loadMoreWrap}>
+                          <button
+                            type="button"
+                            className={styles.actionBtn}
+                            onClick={() => setExpFilter('Not specified')}
+                          >
+                            View all {unspecifiedSecondaryItems.length} unspecified-experience roles
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
                 </>
               )}

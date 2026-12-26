@@ -6,6 +6,7 @@
  * sync and runtime logic never drift. Keeps raw source data separate from cleaned values.
  */
 
+import { execSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +15,8 @@ import {
   detectRepost,
   formatSalaryRange,
   getSourcePriority,
+  isClosedJobResponse,
+  isDefinitiveDeadStatus,
   isExplicitlyGlobalLocation,
   isIndiaEligibleRemote,
   isIndiaLocation,
@@ -22,9 +25,17 @@ import {
   normalizeTextForDedupe,
   NOT_SPECIFIED,
 } from '../src/lib/jobNormalizer.mjs';
+import {
+  isProductionWriteBlocked,
+  isSafeSnapshotWrite,
+  writeFileAtomic,
+} from '../src/lib/syncSafety.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.resolve(__dirname, '../public/data');
+const DEFAULT_PROD_DATA_DIR = path.resolve(__dirname, '../public/data');
+const DATA_DIR = process.env.JOBS_DATA_DIR
+  ? path.resolve(process.env.JOBS_DATA_DIR)
+  : DEFAULT_PROD_DATA_DIR;
 const INDIA_OUT = path.join(DATA_DIR, 'jobs-india.json');
 const GLOBAL_OUT = path.join(DATA_DIR, 'jobs-global.json');
 const META_OUT = path.join(DATA_DIR, 'jobs-meta.json');
@@ -271,6 +282,16 @@ async function main() {
   const activeCompanies = new Set();
   const failedBoardKeys = new Set();
 
+  // Check production write guard before spending time fetching
+  const writeGuard = isProductionWriteBlocked({
+    dataDir: DATA_DIR,
+    defaultProdDir: DEFAULT_PROD_DATA_DIR,
+  });
+  if (writeGuard.blocked) {
+    console.error(`Refusing to run sync-jobs: ${writeGuard.reason}`);
+    process.exit(1);
+  }
+
   // 1. Greenhouse (49 boards — `?content=true` fetches descriptions in 1 call per board)
   const ghResults = await mapWithConcurrency(GREENHOUSE_BOARDS, 8, async ([slug, company]) => {
     const data = await fetchJsonSafe(`https://boards-api.greenhouse.io/v1/boards/${slug}/jobs?content=true`, 15000);
@@ -303,9 +324,13 @@ async function main() {
   });
   for (const list of ghResults) allRaw.push(...list);
 
-  // 2. Lever (7 boards — `?mode=json` already includes descriptionPlain + lists + commitment)
-  const lvResults = await mapWithConcurrency(LEVER_BOARDS, 5, async ([slug, company]) => {
-    const data = await fetchJsonSafe(`https://api.lever.co/v0/postings/${slug}?mode=json`, 12000);
+  // 2. Lever (7 boards — retry transient timeouts on Paytm/others)
+  const lvResults = await mapWithConcurrency(LEVER_BOARDS, 4, async ([slug, company]) => {
+    const url = `https://api.lever.co/v0/postings/${slug}?mode=json`;
+    let data = await fetchJsonSafe(url, 15000);
+    if (!Array.isArray(data)) {
+      data = await fetchJsonSafe(url, 22000);
+    }
     if (!Array.isArray(data)) {
       failedBoardKeys.add(`lv:${slug.toLowerCase()}`);
       return [];
@@ -411,6 +436,8 @@ async function main() {
           workMode: work,
           employmentType: empType,
           description: expLabel && !/not\s*applicable/i.test(expLabel) ? `Experience level: ${expLabel}` : '',
+          srSlug: slug,
+          srPostingId: String(j.id),
           opportunityType: 'Job',
           source: 'SmartRecruiters',
           sourceBadge: 'Live',
@@ -611,6 +638,7 @@ async function main() {
 
   const freshIndiaRows = [];
   const freshGlobalRows = [];
+  const srNeedsDetail = [];
 
   for (const raw of dedupe.values()) {
     const prevById = prev.byId.get(raw.id);
@@ -639,14 +667,22 @@ async function main() {
     // Skip listings previously confirmed definitively dead/closed
     if (prev.closedIds.has(normalized.id)) continue;
 
-    const locForMatch = `${normalized.raw.location} ${normalized.location}`;
-    const isIndia = isIndiaLocation(locForMatch);
+    // Check India eligibility per location entry (so "Remote, Canada; Remote, India; Remote, United States" passes!)
+    const isIndia = isIndiaLocation(normalized.raw.location || normalized.location);
     const isOpenRemote =
       normalized.workMode === 'Remote' &&
       isIndiaEligibleRemote(normalized.raw.location || normalized.location, raw.description || '');
 
     if (isIndia || isOpenRemote) {
       freshIndiaRows.push(normalized);
+      if (
+        raw.source === 'SmartRecruiters' &&
+        raw.srSlug &&
+        raw.srPostingId &&
+        normalized.experienceLevel === NOT_SPECIFIED
+      ) {
+        srNeedsDetail.push({ raw, normalized, index: freshIndiaRows.length - 1 });
+      }
     }
     if (!isIndia || isExplicitlyGlobalLocation(normalized.raw.location)) {
       // Exclude completely unspecified locations from labeling as global
@@ -654,6 +690,42 @@ async function main() {
         freshGlobalRows.push(normalized);
       }
     }
+  }
+
+  // Condition 6: Enrich SmartRecruiters "Not specified" experience India roles using per-job detail endpoint
+  let srEnrichedCount = 0;
+  let srDetailAttempted = srNeedsDetail.length;
+  if (srNeedsDetail.length > 0) {
+    await mapWithConcurrency(srNeedsDetail, 8, async ({ raw, normalized, index }) => {
+      const detail = await fetchJsonSafe(
+        `https://api.smartrecruiters.com/v1/companies/${raw.srSlug}/postings/${raw.srPostingId}`,
+        8000
+      );
+      if (!detail?.jobAd?.sections) return;
+      const secs = detail.jobAd.sections;
+      const combinedDesc = [
+        raw.description || '',
+        secs.jobDescription?.text || '',
+        secs.qualifications?.text || '',
+        secs.additionalInformation?.text || '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+      if (!combinedDesc.trim()) return;
+      const updated = normalizeJobRecord(
+        {
+          ...raw,
+          description: combinedDesc,
+          firstSeenAt: normalized.firstSeenAt,
+          postedAt: raw.postedAt || normalized.postedAt || undefined,
+        },
+        nowIso
+      );
+      updated.repostedAt = normalized.repostedAt;
+      updated.repostCount = normalized.repostCount;
+      if (updated.experienceLevel !== NOT_SPECIFIED) srEnrichedCount++;
+      freshIndiaRows[index] = updated;
+    });
   }
 
   // Failed source fetches must NOT delete last-known-good jobs!
@@ -669,6 +741,88 @@ async function main() {
     failedBoardKeys,
     closedIds: prev.closedIds,
   });
+
+  // Condition 2: If lv:paytm STILL failed AND no previous Paytm rows exist, restore from 3ef7271
+  // keeping the original lastVerifiedAt date and dropping any role whose official link is closed.
+  let paytmFallbackUsed = false;
+  let paytmFallbackKept = 0;
+  let paytmFallbackDropped = 0;
+  const hasPaytm = mergedIndia.rows.some((r) => r.company === 'Paytm');
+  if (failedBoardKeys.has('lv:paytm') && !hasPaytm) {
+    try {
+      const oldMeta = JSON.parse(
+        execSync('git show 3ef7271:career-app/public/data/jobs-meta.json', {
+          encoding: 'utf8',
+          maxBuffer: 10 * 1024 * 1024,
+        })
+      );
+      const oldIndia = JSON.parse(
+        execSync('git show 3ef7271:career-app/public/data/jobs-india.json', {
+          encoding: 'utf8',
+          maxBuffer: 50 * 1024 * 1024,
+        })
+      );
+      const oldSyncedAt = oldMeta?.syncedAt || '2026-12-26T12:01:00.000Z';
+      const oldPaytm = oldIndia.filter((r) => r.company === 'Paytm' && r.applyUrl);
+      if (oldPaytm.length > 0) {
+        paytmFallbackUsed = true;
+        const checked = await mapWithConcurrency(oldPaytm, 10, async (r) => {
+          try {
+            const res = await fetch(r.applyUrl, {
+              method: 'HEAD',
+              redirect: 'follow',
+              signal: AbortSignal.timeout(6000),
+              headers: { 'User-Agent': 'Mozilla/5.0 (compatible; careerstart-linkcheck/1.0)' },
+            });
+            if (isDefinitiveDeadStatus(res.status) || isClosedJobResponse(res.url, '')) {
+              return null;
+            }
+            if (res.status === 405 || res.status === 403 || res.status === 400) {
+              const g = await fetch(r.applyUrl, {
+                method: 'GET',
+                redirect: 'follow',
+                signal: AbortSignal.timeout(6000),
+                headers: { 'User-Agent': 'Mozilla/5.0 (compatible; careerstart-linkcheck/1.0)' },
+              });
+              if (isDefinitiveDeadStatus(g.status) || isClosedJobResponse(g.url, await g.text())) {
+                return null;
+              }
+            }
+          } catch {
+            // Inconclusive timeout — keep with old lastVerifiedAt
+          }
+          return normalizeJobRecord(
+            {
+              id: r.id,
+              title: r.title,
+              company: r.company,
+              location: r.location,
+              url: r.applyUrl,
+              workMode: r.workMode === 'Full-Time' ? undefined : r.workMode,
+              stipend: r.stipend && r.stipend !== 'Not disclosed' ? r.stipend : undefined,
+              source: r.source || 'Lever',
+              sourceBadge: r.sourceBadge || 'Live',
+              postedAt: r.postedAt || null,
+              firstSeenAt: r.postedAt || oldSyncedAt,
+              lastVerifiedAt: oldSyncedAt, // KEEP old "Last verified" date honestly!
+              opportunityType: r.opportunityType || 'Job',
+            },
+            oldSyncedAt
+          );
+        });
+        for (const item of checked) {
+          if (item && !prev.closedIds.has(item.id)) {
+            mergedIndia.rows.push(item);
+            paytmFallbackKept++;
+          } else {
+            paytmFallbackDropped++;
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('Could not load Paytm fallback from 3ef7271:', err?.message || err);
+    }
+  }
 
   const indiaRows = mergedIndia.rows;
   const globalRows = mergedGlobal.rows;
@@ -688,6 +842,29 @@ async function main() {
   const trimmedIndia = indiaRows.slice(0, INDIA_MAX_ROWS);
   const trimmedGlobal = globalRows.slice(0, GLOBAL_MAX_ROWS);
 
+  // Condition 1: Reject empty writes or sharp unexpected drops BEFORE writing any file
+  const allowLargeDrop = process.env.ALLOW_LARGE_DROP === '1';
+  const indiaSafety = isSafeSnapshotWrite({
+    nextCount: trimmedIndia.length,
+    prevCount: prev.indiaRows.length,
+    failedBoardCount: failedBoardKeys.size,
+    allowLargeDrop,
+  });
+  const globalSafety = isSafeSnapshotWrite({
+    nextCount: trimmedGlobal.length,
+    prevCount: prev.globalRows.length,
+    failedBoardCount: failedBoardKeys.size,
+    allowLargeDrop,
+  });
+  if (!indiaSafety.ok) {
+    console.error(`Aborting snapshot write (India): ${indiaSafety.reason}. Previous files untouched.`);
+    process.exit(1);
+  }
+  if (!globalSafety.ok) {
+    console.error(`Aborting snapshot write (Global): ${globalSafety.reason}. Previous files untouched.`);
+    process.exit(1);
+  }
+
   const countSources = (arr) => {
     const map = {};
     for (const r of arr) map[r.source] = (map[r.source] || 0) + 1;
@@ -695,10 +872,6 @@ async function main() {
   };
 
   const directSources = new Set(['Greenhouse', 'Lever', 'Ashby', 'SmartRecruiters']);
-  if (trimmedIndia.length === 0 && trimmedGlobal.length === 0) {
-    console.error('Aborting snapshot write: fetched 0 listings (preserving previous snapshots).');
-    process.exit(1);
-  }
   const meta = {
     syncedAt: nowIso,
     totalIndia: trimmedIndia.length,
@@ -713,17 +886,22 @@ async function main() {
       india: mergedIndia.preservedCount,
       global: mergedGlobal.preservedCount,
     },
+    smartRecruitersDetail: {
+      attempted: srDetailAttempted,
+      enrichedExperience: srEnrichedCount,
+    },
+    paytmFallback: paytmFallbackUsed
+      ? { used: true, kept: paytmFallbackKept, droppedClosed: paytmFallbackDropped }
+      : { used: false },
     repostedCount: trimmedIndia.filter((r) => r.repostCount > 0).length,
     durationMs: Date.now() - startMs,
     schemaVersion: 2,
   };
 
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await Promise.all([
-    fs.writeFile(INDIA_OUT, JSON.stringify(trimmedIndia)),
-    fs.writeFile(GLOBAL_OUT, JSON.stringify(trimmedGlobal)),
-    fs.writeFile(META_OUT, JSON.stringify(meta, null, 2)),
-  ]);
+  // Atomic writes (temp file + fsync + rename) so previous files are never corrupted
+  await writeFileAtomic(INDIA_OUT, JSON.stringify(trimmedIndia));
+  await writeFileAtomic(GLOBAL_OUT, JSON.stringify(trimmedGlobal));
+  await writeFileAtomic(META_OUT, JSON.stringify(meta, null, 2));
 
   console.log('Sync complete:', JSON.stringify(meta, null, 2));
 }

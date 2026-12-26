@@ -61,7 +61,7 @@ export async function addInternshipToCalendar(internship: any, accessToken: stri
   endDate.setDate(endDate.getDate() + 1);
   const endStr = endDate.toISOString().split('T')[0];
 
-  const postedLine = internship.postedAt ? new Date(internship.postedAt).toISOString().split('T')[0] : 'Not specified';
+  const postedLine = internship.postedAt ? new Date(internship.postedAt).toISOString().split('T')[0] : 'Posting date unknown';
   const verifiedLine = internship.lastVerifiedAt ? new Date(internship.lastVerifiedAt).toISOString().split('T')[0] : 'Not specified';
   const deadlineLine = hasRealDeadline ? startStr : 'Not disclosed by source';
 

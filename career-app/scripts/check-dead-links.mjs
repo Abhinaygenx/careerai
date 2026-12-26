@@ -47,11 +47,12 @@ async function probeUrl(url) {
       if (isClosedJobResponse(getRes.url, '')) return { dead: true, reason: 'closed-redirect' };
       const text = await getRes.text();
       if (isClosedJobResponse(getRes.url, text)) return { dead: true, reason: 'closed-body' };
+      return { dead: false, verifiedLive: getRes.status >= 200 && getRes.status < 400 };
     }
-    return { dead: false };
+    return { dead: false, verifiedLive: headRes.status >= 200 && headRes.status < 400 };
   } catch {
     // Transient timeout / DNS / network error — NEVER remove valid jobs
-    return { dead: false, inconclusive: true };
+    return { dead: false, inconclusive: true, verifiedLive: false };
   }
 }
 
@@ -100,7 +101,9 @@ async function main() {
   const targets = Array.from(toCheckMap.values());
   let removedNow = 0;
   let inconclusive = 0;
+  let verifiedNow = 0;
   const newlyClosed = [];
+  const verifiedLiveIds = new Set();
 
   await mapWithConcurrency(targets, CONCURRENCY, async (row) => {
     const result = await probeUrl(row.applyUrl);
@@ -110,11 +113,16 @@ async function main() {
       removedNow++;
     } else if (result.inconclusive) {
       inconclusive++;
+    } else if (result.verifiedLive) {
+      verifiedLiveIds.add(row.id);
+      verifiedNow++;
     }
   });
 
-  const nextIndia = indiaRows.filter((r) => !closedSet.has(r.id));
-  const nextGlobal = globalRows.filter((r) => !closedSet.has(r.id));
+  const stampVerified = (r) =>
+    verifiedLiveIds.has(r.id) ? { ...r, linkCheckedAt: startedAt } : r;
+  const nextIndia = indiaRows.filter((r) => !closedSet.has(r.id)).map(stampVerified);
+  const nextGlobal = globalRows.filter((r) => !closedSet.has(r.id)).map(stampVerified);
 
   // Keep closedIds bounded to last 5,000 entries
   const boundedClosedIds = Array.from(closedSet).slice(-5000);
@@ -125,6 +133,7 @@ async function main() {
     deadLinksCheckedAt: startedAt,
     deadLinksCheckedCount: targets.length,
     deadLinksRemoved: removedNow,
+    deadLinksVerifiedLive: verifiedNow,
     deadLinksInconclusive: inconclusive,
   };
 

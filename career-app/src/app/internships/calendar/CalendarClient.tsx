@@ -28,15 +28,19 @@ import {
 } from 'lucide-react';
 import type { BatchYear, EmploymentType, ExperienceLevel, Internship, OpportunityKind, WorkMode } from '@/lib/internships';
 import {
+  classifyApplyLink,
   computeListingAgeAndFlags,
   evaluateEligibility,
   hasSeniorTitle,
+  matchesJobSearch,
   migrateTrackerMap,
+  rankAndSpreadRoles,
 } from '@/lib/jobNormalizer.mjs';
 import type { TrackerEntry, TrackerStatus } from '@/lib/jobNormalizer.mjs';
 import FilterDropdown, { DropdownOption } from './FilterDropdown';
 import styles from './JobCalendar.module.css';
 
+type PrimaryTab = 'internships' | 'fresher' | 'unspecified' | 'all';
 type KindFilter = 'All' | 'Job' | 'Internship' | 'New Grad' | 'Saved';
 type TrackerSubFilter = 'All' | TrackerStatus | 'due';
 type CategoryFilter = 'All' | 'Tech' | 'Finance' | 'Design' | 'Marketing';
@@ -44,7 +48,7 @@ type WorkModeFilter = 'All' | WorkMode;
 type EmploymentTypeFilter = 'All' | EmploymentType;
 type ExpFilter = 'All' | 'entry' | ExperienceLevel;
 type WindowFilter = 'All' | 'today' | '3d' | '7d' | '30d' | 'has-deadline';
-type SortOption = 'live-first' | 'newest' | 'deadline' | 'remote-first' | 'company';
+type SortOption = 'best' | 'live-first' | 'newest' | 'deadline' | 'remote-first' | 'company';
 
 const TRACKER_STATUSES: TrackerStatus[] = ['Saved', 'Applied', 'Test', 'Interview', 'Offer', 'Rejected'];
 
@@ -276,6 +280,15 @@ export default function CalendarClient({
     return 'board';
   });
 
+  // Primary default view tabs — opens on Internships by default ("All" must NOT be the default tab)
+  const [activeTab, setActiveTab] = useState<PrimaryTab>(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'fresher') return 'fresher';
+    if (tab === 'unspecified') return 'unspecified';
+    if (tab === 'all') return 'all';
+    return 'internships';
+  });
+
   // Filters
   const [kindFilter, setKindFilter] = useState<KindFilter>(() => {
     const t = searchParams.get('type');
@@ -290,15 +303,14 @@ export default function CalendarClient({
     if (b === '2024' || b === '2025' || b === '2026' || b === '2027' || b === '2028' || b === '2029' || b === '2030') return b;
     return 'All';
   });
-  // Default view: internships and fresher roles (0-1 years) in India and remote roles open to India
+  // Secondary rail experience filter (defaults to All so the top primary tab controls Internships / Fresher / Unspecified)
   const [expFilter, setExpFilter] = useState<ExpFilter>(() => {
     const e = searchParams.get('exp');
-    if (e === 'all') return 'All';
     if (e === 'entry' || e === 'fresher') return 'entry';
     if (e === '1-3') return '1–3 yrs';
     if (e === '3+') return '3+ yrs';
     if (e === 'unspecified') return 'Not specified';
-    return 'entry';
+    return 'All';
   });
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>(() => {
     const c = searchParams.get('cat');
@@ -308,7 +320,7 @@ export default function CalendarClient({
   const [locationFilter, setLocationFilter] = useState<string>(() => searchParams.get('loc') || 'All');
   const [sourceFilter, setSourceFilter] = useState<string>(() => searchParams.get('src') || 'All');
   const [searchQuery, setSearchQuery] = useState<string>(() => searchParams.get('q') || '');
-  const [sortBy, setSortBy] = useState<SortOption>('newest');
+  const [sortBy, setSortBy] = useState<SortOption>('best');
 
   // Separated Work Mode & Employment Type filters
   const [workModeFilter, setWorkModeFilter] = useState<WorkModeFilter>(() => {
@@ -686,6 +698,7 @@ export default function CalendarClient({
   };
 
   const clearAllFilters = () => {
+    setActiveTab('internships');
     setKindFilter('All');
     setBatchFilter('All');
     setExpFilter('All');
@@ -696,6 +709,7 @@ export default function CalendarClient({
     setLocationFilter('All');
     setSourceFilter('All');
     setSearchQuery('');
+    setHideUnlikely(false);
     setVisibleCount(40);
   };
 
@@ -792,6 +806,7 @@ export default function CalendarClient({
   }, [activeItems]);
 
   const sortOptions: DropdownOption[] = [
+    { value: 'best', label: 'India First (Spaced)' },
     { value: 'newest', label: 'Newest Posted' },
     { value: 'live-first', label: 'Direct ATS First' },
     { value: 'deadline', label: 'Deadline First' },
@@ -799,9 +814,10 @@ export default function CalendarClient({
     { value: 'company', label: 'Company A–Z' },
   ];
 
-  const filteredItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list = activeItems.filter((item) => {
+  // Shared filter pass (search across role/company/skills + all rail filters) so tab counts stay accurate
+  const baseFilteredItems = useMemo(() => {
+    const q = searchQuery.trim();
+    return activeItems.filter((item) => {
       const kind: OpportunityKind = item.opportunityType || 'Job';
       const tracked = trackerMap[item.id];
       if (kindFilter === 'Saved') {
@@ -851,13 +867,66 @@ export default function CalendarClient({
         if (windowFilter === '7d' && ageDays > 7) return false;
         if (windowFilter === '30d' && ageDays > 30) return false;
       }
-      if (q) {
-        const hay = `${item.title} ${item.company} ${item.location || ''} ${item.source || ''} ${item.type} ${item.employmentType || ''} ${item.workMode || ''}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
+      if (q && !matchesJobSearch(item, q)) return false;
       return true;
     });
+  }, [
+    activeItems,
+    kindFilter,
+    trackerSubFilter,
+    batchFilter,
+    expFilter,
+    categoryFilter,
+    locationFilter,
+    sourceFilter,
+    workModeFilter,
+    employmentTypeFilter,
+    windowFilter,
+    searchQuery,
+    trackerMap,
+    hideUnlikely,
+    hasEligibilityProfile,
+    eligibilityProfile,
+  ]);
 
+  const tabBuckets = useMemo(() => {
+    const internships: Internship[] = [];
+    const fresher: Internship[] = [];
+    const unspecified: Internship[] = [];
+    for (const item of baseFilteredItems) {
+      const kind: OpportunityKind = item.opportunityType || 'Job';
+      if (kind === 'Internship') {
+        internships.push(item);
+      } else if (kind === 'New Grad' || item.experienceLevel === 'Fresher / 0–1 yr') {
+        fresher.push(item);
+      } else if (
+        (item.experienceLevel || 'Not specified') === 'Not specified' &&
+        !hasSeniorTitle(item.raw?.title || item.title)
+      ) {
+        unspecified.push(item);
+      }
+    }
+    return { internships, fresher, unspecified, all: baseFilteredItems };
+  }, [baseFilteredItems]);
+
+  const filteredItems = useMemo(() => {
+    // When user clicks Saved/Tracker in left rail, show all tracked roles regardless of top tab
+    const rawList =
+      kindFilter === 'Saved'
+        ? baseFilteredItems
+        : activeTab === 'internships'
+          ? tabBuckets.internships
+          : activeTab === 'fresher'
+            ? tabBuckets.fresher
+            : activeTab === 'unspecified'
+              ? tabBuckets.unspecified
+              : tabBuckets.all;
+
+    if (sortBy === 'best') {
+      return rankAndSpreadRoles(rawList);
+    }
+
+    const list = [...rawList];
     const rank = (item: Internship) => {
       if (item.source && DIRECT_ATS_SOURCES.has(item.source)) return 0;
       if (item.sourceBadge === 'Live') return 1;
@@ -886,105 +955,10 @@ export default function CalendarClient({
     });
 
     return list;
-  }, [
-    activeItems,
-    kindFilter,
-    trackerSubFilter,
-    batchFilter,
-    expFilter,
-    categoryFilter,
-    locationFilter,
-    sourceFilter,
-    workModeFilter,
-    employmentTypeFilter,
-    windowFilter,
-    searchQuery,
-    sortBy,
-    trackerMap,
-    hideUnlikely,
-    hasEligibilityProfile,
-    eligibilityProfile,
-  ]);
+  }, [baseFilteredItems, tabBuckets, activeTab, kindFilter, sortBy]);
 
-  // Second clearly labelled section on default view: non-senior roles with "Not specified" experience
-  const unspecifiedSecondaryItems = useMemo(() => {
-    if (expFilter !== 'entry') return [];
-    const q = searchQuery.trim().toLowerCase();
-    const list = activeItems.filter((item) => {
-      if ((item.experienceLevel || 'Not specified') !== 'Not specified') return false;
-      const kind: OpportunityKind = item.opportunityType || 'Job';
-      if (kind === 'Internship' || kind === 'New Grad') return false;
-      if (hasSeniorTitle(item.raw?.title || item.title)) return false;
-
-      const tracked = trackerMap[item.id];
-      if (kindFilter === 'Saved') {
-        if (!tracked) return false;
-        if (trackerSubFilter === 'due' && !isFollowUpDue(tracked.followUpDate)) return false;
-        if (trackerSubFilter !== 'All' && trackerSubFilter !== 'due' && tracked.status !== trackerSubFilter) return false;
-      } else if (kindFilter !== 'All' && kind !== kindFilter) {
-        return false;
-      }
-      if (batchFilter !== 'All' && !item.batches?.includes(batchFilter)) return false;
-      if (categoryFilter !== 'All' && item.type !== categoryFilter) return false;
-      if (locationFilter !== 'All') {
-        const primary = extractPrimaryLocation(item.location).toLowerCase();
-        const full = (item.location || '').toLowerCase();
-        const needle = locationFilter.toLowerCase();
-        if (needle === 'remote') {
-          if (item.workMode !== 'Remote' && !full.includes('remote')) return false;
-        } else if (primary !== needle && !full.includes(needle)) {
-          return false;
-        }
-      }
-      if (sourceFilter !== 'All' && (item.source || 'Official Portal') !== sourceFilter) return false;
-      if (workModeFilter !== 'All' && (item.workMode || 'Not specified') !== workModeFilter) return false;
-      if (employmentTypeFilter !== 'All' && (item.employmentType || 'Not specified') !== employmentTypeFilter) return false;
-      if (hideUnlikely && hasEligibilityProfile) {
-        const elig = evaluateEligibility(item, eligibilityProfile);
-        if (elig.verdict === 'unlikely') return false;
-      }
-      if (windowFilter === 'has-deadline') {
-        if (!hasRealDeadline(item)) return false;
-      } else if (windowFilter !== 'All') {
-        if (!item.postedAt) return false;
-        const posted = new Date(item.postedAt);
-        if (isNaN(posted.getTime())) return false;
-        const ageDays = (Date.now() - posted.getTime()) / 86400000;
-        if (windowFilter === 'today' && ageDays > 1) return false;
-        if (windowFilter === '3d' && ageDays > 3) return false;
-        if (windowFilter === '7d' && ageDays > 7) return false;
-        if (windowFilter === '30d' && ageDays > 30) return false;
-      }
-      if (q) {
-        const hay = `${item.title} ${item.company} ${item.location || ''} ${item.source || ''} ${item.type} ${item.employmentType || ''} ${item.workMode || ''}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-    list.sort((a, b) => {
-      const ap = a.postedAt ? new Date(a.postedAt).getTime() : 0;
-      const bp = b.postedAt ? new Date(b.postedAt).getTime() : 0;
-      return bp - ap;
-    });
-    return list;
-  }, [
-    activeItems,
-    expFilter,
-    kindFilter,
-    trackerSubFilter,
-    batchFilter,
-    categoryFilter,
-    locationFilter,
-    sourceFilter,
-    workModeFilter,
-    employmentTypeFilter,
-    windowFilter,
-    searchQuery,
-    trackerMap,
-    hideUnlikely,
-    hasEligibilityProfile,
-    eligibilityProfile,
-  ]);
+  // Keep secondary list empty now that "Experience not specified" is its own first-class tab with live count
+  const unspecifiedSecondaryItems: Internship[] = [];
 
   const combinedFeedItems = useMemo(
     () => (expFilter === 'entry' ? [...filteredItems, ...unspecifiedSecondaryItems] : filteredItems),
@@ -1234,6 +1208,18 @@ export default function CalendarClient({
             <span className={styles.metaKey}>Source</span>
             <span className={styles.metaVal}>{item.source || 'Official Portal'}</span>
           </div>
+          <div className={styles.metaLine}>
+            <span className={styles.metaKey}>Source link</span>
+            <span className={styles.metaVal}>
+              {item.linkKind || classifyApplyLink(item.applyUrl, item.source, item.company)}
+            </span>
+          </div>
+          {item.skills && item.skills.length > 0 && (
+            <div className={styles.metaLine}>
+              <span className={styles.metaKey}>Skills listed</span>
+              <span className={styles.metaVal}>{item.skills.join(', ')}</span>
+            </div>
+          )}
           {realDeadline && (
             <div className={styles.metaLine}>
               <span className={styles.metaKey}>Deadline</span>
@@ -1254,8 +1240,12 @@ export default function CalendarClient({
             </span>
           </div>
           <div className={styles.metaLine}>
-            <span className={styles.metaKey}>Last verified</span>
-            <span className={styles.metaVal}>{formatShortDate(item.lastVerifiedAt)}</span>
+            <span className={styles.metaKey}>
+              {item.linkCheckedAt ? 'Verified' : 'Seen in feed'}
+            </span>
+            <span className={styles.metaVal}>
+              {formatShortDate(item.linkCheckedAt || item.lastVerifiedAt)}
+            </span>
           </div>
         </div>
 
@@ -1733,6 +1723,36 @@ export default function CalendarClient({
               </div>
             </div>
 
+            <div className={styles.primaryTabBar} role="tablist" aria-label="Job categories">
+              {([
+                ['internships', 'Internships', tabBuckets.internships.length],
+                ['fresher', 'Fresher jobs', tabBuckets.fresher.length],
+                ['unspecified', 'Experience not specified', tabBuckets.unspecified.length],
+                ['all', 'All', tabBuckets.all.length],
+              ] as [PrimaryTab, string, number][]).map(([key, label, count]) => {
+                const isActive = kindFilter !== 'Saved' && activeTab === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`${styles.primaryTabBtn} ${isActive ? styles.primaryTabBtnActive : ''}`}
+                    onClick={() => {
+                      if (kindFilter === 'Saved') setKindFilter('All');
+                      setActiveTab(key);
+                      setVisibleCount(40);
+                    }}
+                  >
+                    <span>{label}</span>
+                    <span className={styles.primaryTabCount}>
+                      {loading || !snapshotHydrated ? '–' : count.toLocaleString()}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
             <div className={styles.searchBarRow}>
               <div className={styles.searchWrap}>
                 <Search size={14} className={styles.searchIcon} />
@@ -1743,9 +1763,20 @@ export default function CalendarClient({
                     setSearchQuery(e.target.value);
                     setVisibleCount(40);
                   }}
-                  placeholder="Search by role, company, location, or ATS source..."
+                  placeholder="Search role, company, or skill (e.g. React, Python, SQL)..."
                   className={styles.searchInput}
+                  aria-label="Search by role, company, or skill"
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className={styles.searchClearBtn}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1759,17 +1790,45 @@ export default function CalendarClient({
                     Fetching full verified snapshot before displaying counts
                   </p>
                 </div>
-              ) : filteredItems.length === 0 && unspecifiedSecondaryItems.length === 0 ? (
+              ) : filteredItems.length === 0 ? (
                 <div className={styles.emptyState}>
                   <p style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
-                    No matching roles
+                    No matching roles in this tab
                   </p>
                   <p style={{ fontSize: '13px', marginBottom: '14px' }}>
-                    Try widening your filters or switching India / Global.
+                    {searchQuery.trim()
+                      ? `Nothing matched "${searchQuery.trim()}" with the current filters.`
+                      : 'Try switching tabs or resetting filters to see more open roles.'}
                   </p>
-                  <button type="button" className={styles.actionBtn} onClick={clearAllFilters}>
-                    Widen Filters
-                  </button>
+                  <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                    <button type="button" className={styles.actionBtn} onClick={clearAllFilters}>
+                      Reset filters
+                    </button>
+                    {activeTab !== 'fresher' && tabBuckets.fresher.length > 0 && (
+                      <button
+                        type="button"
+                        className={styles.actionBtn}
+                        onClick={() => {
+                          setKindFilter('All');
+                          setActiveTab('fresher');
+                        }}
+                      >
+                        Fresher jobs ({tabBuckets.fresher.length})
+                      </button>
+                    )}
+                    {activeTab !== 'all' && tabBuckets.all.length > 0 && (
+                      <button
+                        type="button"
+                        className={styles.actionBtn}
+                        onClick={() => {
+                          setKindFilter('All');
+                          setActiveTab('all');
+                        }}
+                      >
+                        All ({tabBuckets.all.length})
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <>
@@ -1829,18 +1888,31 @@ export default function CalendarClient({
                             {item.company} · {item.location || 'Not specified'}
                           </div>
                           <div className={styles.rowBadges}>
-                            <span className={`${styles.tag} ${getTagClass(kind)}`}>{kind}</span>
-                            {item.workMode && item.workMode !== 'Not specified' && (
-                              <span className={styles.tag}>{item.workMode}</span>
-                            )}
-                            {isDirect && (
-                              <span className={`${styles.tag} ${styles.tagDirect}`}>{item.source}</span>
-                            )}
                             {item.batches && item.batches.length > 0 && (
                               <span className={styles.tag}>
                                 Batch {item.batches.length === 1 ? item.batches[0] : `${item.batches[0]}–${item.batches[item.batches.length - 1]}`}
                               </span>
                             )}
+                            {item.workMode && item.workMode !== 'Not specified' && (
+                              <span className={styles.tag}>{item.workMode}</span>
+                            )}
+                            {item.stipend && item.stipend !== 'Not disclosed' && (
+                              <span className={`${styles.tag} ${styles.tagPay}`}>{item.stipend}</span>
+                            )}
+                            <span
+                              className={`${styles.tag} ${
+                                (item.linkKind || classifyApplyLink(item.applyUrl, item.source, item.company)) === 'Employer site'
+                                  ? styles.tagDirect
+                                  : styles.tagNeutralFlag
+                              }`}
+                            >
+                              {item.linkKind || classifyApplyLink(item.applyUrl, item.source, item.company)}
+                            </span>
+                            <span className={`${styles.tag} ${styles.tagNeutralFlag}`}>
+                              {item.linkCheckedAt
+                                ? `Verified ${formatCompactDate(item.linkCheckedAt)}`
+                                : `Seen in feed ${formatCompactDate(item.lastVerifiedAt)}`}
+                            </span>
                             {ageFlags.isReposted && (
                               <span className={`${styles.tag} ${styles.tagNeutralFlag}`} title="Seen before with an earlier posting date">
                                 Reposted

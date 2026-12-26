@@ -650,6 +650,7 @@ async function main() {
         ...raw,
         firstSeenAt: prevMatch?.firstSeenAt || prevMatch?.postedAt || undefined,
         postedAt: raw.postedAt || prevById?.postedAt || undefined,
+        linkCheckedAt: prevById?.linkCheckedAt || null,
       },
       nowIso
     );
@@ -718,6 +719,7 @@ async function main() {
           description: combinedDesc,
           firstSeenAt: normalized.firstSeenAt,
           postedAt: raw.postedAt || normalized.postedAt || undefined,
+          linkCheckedAt: normalized.linkCheckedAt || null,
         },
         nowIso
       );

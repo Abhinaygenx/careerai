@@ -90,7 +90,10 @@ const NEW_GRAD_TITLE_RE =
   /\b(new\s+grad(?:uate)?|graduate\s+(?:engineer|program|programme|scheme|role|analyst|developer|software|data|scientist|associate)|entry[\s-]?level|fresher(?:s)?|early[\s-]?career|university\s+grad(?:uate)?|campus\s+(?:hire|hiring|drive|recruit(?:ment|ing))|junior\s+(?:developer|engineer|analyst|designer)|(?:sde|swe|software\s+engineer)\s*(?:i|1)\b)\b/i;
 
 const INTERNSHIP_DESC_RE =
-  /\b(this\s+is\s+(?:a|an)\s+(?:\d+[\s-]?(?:week|month)\s+)?(?:paid\s+|unpaid\s+|summer\s+|winter\s+|full[\s-]?time\s+)?internship|currently\s+(?:enrolled|pursuing)\s+(?:a\s+)?(?:b\.?\s?tech|b\.?\s?e|bachelor|master|degree|undergraduate|m\.?\s?tech|bs|ms)|internship\s+(?:program|programme|opportunity|duration)|co-op\s+(?:position|program|student)|returning\s+to\s+(?:school|university|college))\b/i;
+  /\b(this\s+(?:is\s+)?(?:a|an)\s+(?:\d+[\s-]?(?:week|month)\s+)?(?:paid\s+|unpaid\s+|summer\s+|winter\s+|full[\s-]?time\s+)?internship|as\s+(?:a|an)\s+[\w\s/-]{0,25}\bintern\b|currently\s+(?:enrolled|pursuing)\s+(?:a\s+)?(?:b\.?\s?tech|b\.?\s?e|bachelor|master|degree|undergraduate|m\.?\s?tech|bs|ms)|co-op\s+(?:position|program|student)|returning\s+to\s+(?:school|university|college))\b/i;
+
+const TRUE_INTERN_TITLE_RE = /\b(intern|interns|internship|co-op|coop|summer\s+analyst|winter\s+analyst)\b/i;
+const TRAINEE_APPRENTICE_TITLE_RE = /\b(trainee|apprentice|apprenticeship)\b/i;
 
 const TRAINEE_EARLY_CAREER_DESC_RE =
   /\b(management\s+trainee|graduate\s+engineer\s+trainee|fresh(?:er|ers|\s+graduates?)\s+(?:can|are\s+welcome|encouraged|may)\s+apply|no\s+prior\s+(?:work\s+)?experience\s+required|0[\s–-]+1\s*(?:yrs?|years?)\s+(?:of\s+)?experience|early[\s-]?career\s+program|campus\s+recruitment)\b/i;
@@ -377,10 +380,13 @@ export function getCategory(title, category = '') {
 /**
  * Classifies opportunity kind using whole-word checks across title + description,
  * guarding Senior/Staff/Lead/Head/Manager/Director titles from false Internship tags.
+ * Full-time Trainee/Apprentice roles belong in "New Grad" (Fresher jobs), not "Internship".
  */
-export function inferOpportunityKind(title, description = '', fallback = 'Job') {
+export function inferOpportunityKind(title, description = '', fallback = 'Job', rawEmploymentType = '') {
   const cleanedTitle = normalizeCodeSeparators(title);
   const desc = stripHtml(description);
+  const empLower = String(rawEmploymentType || '').toLowerCase();
+  const isExplicitFullTime = /\b(full[\s-]?time|permanent|regular)\b/.test(empLower);
   const senior = hasSeniorTitle(cleanedTitle);
   const isMgmtTrainee = MANAGEMENT_TRAINEE_RE.test(cleanedTitle);
 
@@ -396,13 +402,16 @@ export function inferOpportunityKind(title, description = '', fallback = 'Job') 
     return fallback === 'Internship' ? 'Job' : fallback;
   }
 
-  if (INTERNSHIP_TITLE_RE.test(cleanedTitle)) return 'Internship';
+  if (TRUE_INTERN_TITLE_RE.test(cleanedTitle)) return 'Internship';
+  if (TRAINEE_APPRENTICE_TITLE_RE.test(cleanedTitle)) {
+    return isExplicitFullTime ? 'New Grad' : 'Internship';
+  }
   if (NEW_GRAD_TITLE_RE.test(cleanedTitle)) return 'New Grad';
 
-  if (desc) {
+  if (desc && !isExplicitFullTime) {
     if (INTERNSHIP_DESC_RE.test(desc)) return 'Internship';
-    if (TRAINEE_EARLY_CAREER_DESC_RE.test(desc)) return 'New Grad';
   }
+  if (desc && TRAINEE_EARLY_CAREER_DESC_RE.test(desc)) return 'New Grad';
 
   return fallback;
 }
@@ -674,7 +683,8 @@ export function normalizeJobRecord(input, nowIso = new Date().toISOString()) {
   const opportunityType = inferOpportunityKind(
     rawTitle,
     rawDescription,
-    input.opportunityType || 'Job'
+    input.opportunityType || 'Job',
+    rawEmploymentType || ''
   );
   const experience = extractExperience(rawTitle, rawDescription, opportunityType);
   const batches = extractBatches(
@@ -711,10 +721,16 @@ export function normalizeJobRecord(input, nowIso = new Date().toISOString()) {
     ? employmentType
     : NOT_SPECIFIED;
 
+  const applyUrl = cleanApplyUrl(input.url || input.applyUrl || '');
+  const companyName = String(input.company || NOT_SPECIFIED).trim();
+  const sourceName = input.source || 'Official Portal';
+  const linkKind = classifyApplyLink(applyUrl, sourceName, companyName);
+  const skills = extractSkills(rawTitle, rawDescription);
+
   return {
     id: input.id,
     title: cleanedTitle,
-    company: String(input.company || NOT_SPECIFIED).trim(),
+    company: companyName,
     type: getCategory(`${cleanedTitle} ${rawTitle}`, input.category || ''),
     opportunityType,
     employmentType,
@@ -722,12 +738,15 @@ export function normalizeJobRecord(input, nowIso = new Date().toISOString()) {
     location: cleanedLocation,
     stipend: rawStipend || NOT_DISCLOSED,
     duration,
-    applyUrl: cleanApplyUrl(input.url || input.applyUrl || ''),
-    source: input.source || 'Official Portal',
+    applyUrl,
+    linkKind,
+    skills,
+    source: sourceName,
     sourceBadge: input.sourceBadge || 'Live',
     postedAt,
     firstSeenAt: input.firstSeenAt || postedAt || nowIso,
     lastVerifiedAt: input.lastVerifiedAt || nowIso,
+    linkCheckedAt: input.linkCheckedAt || null,
     repostedAt: input.repostedAt || null,
     repostCount: typeof input.repostCount === 'number' ? input.repostCount : 0,
     deadline: explicitDeadline,
@@ -744,6 +763,221 @@ export function normalizeJobRecord(input, nowIso = new Date().toISOString()) {
       stipend: rawStipend,
     },
   };
+}
+
+const AGGREGATOR_DOMAINS = [
+  'remotive.com', 'jobicy.com', 'himalayas.app', 'remoteok.com', 'arbeitnow.com',
+  'linkedin.com', 'indeed.com', 'glassdoor.com', 'naukri.com', 'internshala.com',
+  'wellfound.com', 'unstop.com', 'github.com', 'ziprecruiter.com', 'monster.com',
+  'foundit.in', 'shine.com',
+];
+
+const RECOGNISED_ATS_DOMAINS = [
+  'greenhouse.io', 'lever.co', 'ashbyhq.com', 'smartrecruiters.com',
+  'myworkdayjobs.com', 'myworkdaysite.com', 'icims.com', 'taleo.net',
+  'successfactors.com', 'breezy.hr', 'workable.com', 'bamboohr.com',
+  'recruitee.com', 'jobvite.com', 'avature.net', 'rippling.com',
+  'eightfold.ai', 'brassring.com', 'oraclecloud.com', 'phenompeople.com',
+  'teamtailor.com', 'pinpointhq.com', 'comeet.com', 'amazon.jobs',
+  'metacareers.com', 'careers.google.com', 'jobs.apple.com',
+];
+
+const DIRECT_ATS_SOURCES_SET = new Set(['Greenhouse', 'Lever', 'Ashby', 'SmartRecruiters']);
+
+function matchesDomainList(hostname, list) {
+  return list.some((d) => hostname === d || hostname.endsWith(`.${d}`));
+}
+
+/**
+ * Labels apply links conservatively:
+ * - "Aggregator" for known job-board aggregators
+ * - "Employer site" ONLY for recognised ATS domains, direct company ATS feeds, or hosts matching the company name
+ * - "External link" for all unrecognised third-party hosts
+ */
+export function classifyApplyLink(applyUrl, source = '', company = '') {
+  let host = '';
+  try {
+    host = new URL(String(applyUrl || '')).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return 'External link';
+  }
+  if (!host) return 'External link';
+  if (matchesDomainList(host, AGGREGATOR_DOMAINS)) return 'Aggregator';
+  if (matchesDomainList(host, RECOGNISED_ATS_DOMAINS)) return 'Employer site';
+  if (DIRECT_ATS_SOURCES_SET.has(String(source || ''))) return 'Employer site';
+
+  // Match normalised company token (>=3 chars) against hostname label (e.g. "google" in "google.com")
+  const compSlug = String(company || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const hostCore = host.replace(/\.[a-z]{2,}(?:\.[a-z]{2})?$/i, '').replace(/[^a-z0-9]/g, '');
+  if (compSlug.length >= 3 && hostCore && (hostCore === compSlug || hostCore.includes(compSlug))) {
+    return 'Employer site';
+  }
+
+  return 'External link';
+}
+
+const SKILL_PATTERNS = [
+  ['Python', /\bpython\b/i],
+  ['Java', /\bjava\b(?!\s*script)/i], // Never matches JavaScript!
+  ['JavaScript', /\bjavascript\b/i],
+  ['TypeScript', /\btypescript\b/i],
+  ['C++', /(?:^|[^a-z0-9])c\+\+(?:$|[^a-z0-9])/i],
+  ['C#', /(?:^|[^a-z0-9])c#(?:$|[^a-z0-9])/i],
+  // Go & R strictly require explicit language/tech-list context — never ordinary words!
+  ['Go', /(?:\bgolang\b|\bgo\s+(?:programming|language|developer|engineer|backend|services?)\b|(?:[,/•|(\n]\s*)Go(?=\s*[,/•|)\n]))/],
+  ['R', /(?:\br\s+(?:programming|language|studio|shiny|packages?)\b|\brstudio\b|(?:[,/•|(\n]\s*)R(?=\s*[,/•|)\n]))/],
+  ['Rust', /\brust\b/i],
+  ['SQL', /\bsql\b/i],
+  ['PostgreSQL', /\bpostgresql\b|\bpostgres\b/i],
+  ['MySQL', /\bmysql\b/i],
+  ['MongoDB', /\bmongodb\b/i],
+  ['Redis', /\bredis\b/i],
+  ['Kafka', /\bkafka\b/i],
+  ['React', /\breact(?:\.js|js)?\b/i],
+  ['Next.js', /\bnext\.?js\b/i],
+  ['Node.js', /\bnode\.?js\b/i],
+  ['Angular', /\bangular\b/i],
+  ['Vue', /\bvue(?:\.js|js)?\b/i],
+  ['Django', /\bdjango\b/i],
+  ['Flask', /\bflask\b/i],
+  ['FastAPI', /\bfastapi\b/i],
+  ['Spring Boot', /\bspring\s+boot\b/i],
+  ['GraphQL', /\bgraphql\b/i],
+  ['REST API', /\brest\s+apis?\b|\brestful\b/i],
+  ['AWS', /\baws\b|\bamazon\s+web\s+services\b/i],
+  ['Azure', /\bazure\b/i],
+  ['GCP', /\bgcp\b|\bgoogle\s+cloud\b/i],
+  ['Docker', /\bdocker\b/i],
+  ['Kubernetes', /\bkubernetes\b|\bk8s\b/i],
+  ['Terraform', /\bterraform\b/i],
+  ['Linux', /\blinux\b/i],
+  ['Git', /\bgit\b/i],
+  ['PyTorch', /\bpytorch\b/i],
+  ['TensorFlow', /\btensorflow\b/i],
+  ['Machine Learning', /\bmachine\s+learning\b/i],
+  ['Deep Learning', /\bdeep\s+learning\b/i],
+  ['NLP', /\bnlp\b|\bnatural\s+language\s+processing\b/i],
+  ['Pandas', /\bpandas\b/i],
+  ['NumPy', /\bnumpy\b/i],
+  ['Spark', /\bapache\s+spark\b|\bpyspark\b/i],
+  ['Airflow', /\bairflow\b/i],
+  ['Tableau', /\btableau\b/i],
+  ['Power BI', /\bpower\s+bi\b/i],
+  ['Excel', /\bexcel\b/i],
+  ['Figma', /\bfigma\b/i],
+  ['Flutter', /\bflutter\b/i],
+  ['Kotlin', /\bkotlin\b/i],
+  ['Swift', /\bswift\b/i],
+  ['Android', /\bandroid\b/i],
+  ['iOS', /\bios\b/],
+  ['SAP', /\bsap\b/i],
+  ['Salesforce', /\bsalesforce\b/i],
+  ['Cybersecurity', /\bcybersecurity\b|\binfosec\b/i],
+];
+
+/**
+ * Extracts explicitly mentioned whole-term skills from title + description.
+ * Never invents skills; returns [] when none appear. Capped at 12 for lean JSON.
+ */
+export function extractSkills(title = '', description = '', maxSkills = 12) {
+  const rawTitle = String(title || '');
+  const desc = stripHtml(description);
+  const text = `${rawTitle}\n${desc}`;
+  if (!text.trim()) return [];
+  const found = [];
+  for (const [name, re] of SKILL_PATTERNS) {
+    if (re.test(text)) {
+      found.push(name);
+      if (found.length >= maxSkills) break;
+    }
+  }
+  return found;
+}
+
+/**
+ * Checks whole-term match for a user skill/query token so "java" never matches "javascript",
+ * and "go" / "r" / "c" never match inside ordinary English words.
+ */
+export function matchesWholeTerm(haystack, term) {
+  const h = String(haystack || '');
+  const t = String(term || '').trim();
+  if (!h || !t) return false;
+  if (t.toLowerCase() === 'java') {
+    return /\bjava\b(?!\s*script)/i.test(h);
+  }
+  const escaped = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Case-sensitive exact boundary for 1-2 letter ambiguous terms ("Go", "R", "C") unless prefixed with boundary
+  if (t.length <= 2 && /^[a-z]+$/i.test(t)) {
+    return new RegExp(`(?:^|[^a-zA-Z0-9])${escaped}(?:$|[^a-zA-Z0-9])`).test(h);
+  }
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i').test(h);
+}
+
+/**
+ * Unified search matcher across role title, company, extracted skills[], location, source, and category.
+ * Whole-term semantics for ambiguous skill tokens ("java" ≠ "javascript", "go"/"r" safe).
+ */
+export function matchesJobSearch(job, rawQuery) {
+  const q = String(rawQuery || '').trim();
+  if (!q) return true;
+  const skills = Array.isArray(job?.skills) ? job.skills : [];
+  const titleCompanyLoc = `${job?.title || ''} ${job?.company || ''} ${job?.location || ''} ${job?.source || ''} ${job?.type || ''} ${job?.employmentType || ''} ${job?.workMode || ''}`;
+  const lower = q.toLowerCase();
+
+  // Exact whole-term match for ambiguous short skill terms
+  if (lower === 'java' || lower === 'go' || lower === 'r' || lower === 'c') {
+    if (skills.some((s) => s.toLowerCase() === lower)) return true;
+    return matchesWholeTerm(job?.title || '', lower === 'go' ? 'Go' : lower === 'r' ? 'R' : lower === 'c' ? 'C' : 'java');
+  }
+
+  if (skills.some((s) => s.toLowerCase().includes(lower))) return true;
+  return titleCompanyLoc.toLowerCase().includes(lower);
+}
+
+/**
+ * Ranks India-based roles before worldwide/other remote, newest postedAt first (undated last),
+ * and spreads consecutive same-company listings WITHOUT dropping or duplicating any role.
+ */
+export function rankAndSpreadRoles(items) {
+  if (!Array.isArray(items) || items.length <= 1) return Array.isArray(items) ? [...items] : [];
+
+  const sortedByTierAndDate = (arr) =>
+    [...arr].sort((a, b) => {
+      const ap = a?.postedAt ? new Date(a.postedAt).getTime() : 0;
+      const bp = b?.postedAt ? new Date(b.postedAt).getTime() : 0;
+      const aValid = !isNaN(ap) && ap > 0 ? ap : 0;
+      const bValid = !isNaN(bp) && bp > 0 ? bp : 0;
+      if (aValid !== bValid) return bValid - aValid;
+      return String(a?.id || '').localeCompare(String(b?.id || ''));
+    });
+
+  const spreadNoDrop = (sorted) => {
+    const remaining = [...sorted];
+    const out = [];
+    let lastCompany = '';
+    while (remaining.length > 0) {
+      let pickIdx = remaining.findIndex(
+        (r) => String(r?.company || '').toLowerCase() !== lastCompany
+      );
+      if (pickIdx === -1) pickIdx = 0; // All remaining belong to same company — keep them, never drop!
+      const [picked] = remaining.splice(pickIdx, 1);
+      out.push(picked);
+      lastCompany = String(picked?.company || '').toLowerCase();
+    }
+    return out;
+  };
+
+  const indiaTier = [];
+  const remoteTier = [];
+  for (const item of items) {
+    if (isIndiaLocation(item?.location || '')) indiaTier.push(item);
+    else remoteTier.push(item);
+  }
+
+  return [
+    ...spreadNoDrop(sortedByTierAndDate(indiaTier)),
+    ...spreadNoDrop(sortedByTierAndDate(remoteTier)),
+  ];
 }
 
 /**
@@ -960,17 +1194,17 @@ export function evaluateEligibility(job, profile) {
     }
   }
 
-  // 4. Skills check (matches against title + category; never falsely penalizes missing JD text)
+  // 4. Skills check (whole-term against job.skills[] + title; missing skills ALWAYS stay "unclear", never "mismatch"!)
   if (skills.length > 0) {
-    const hay = `${job?.title || ''} ${job?.type || ''}`.toLowerCase();
+    const jobSkills = Array.isArray(job?.skills) ? job.skills : [];
     const matched = skills.filter((s) => {
-      const escaped = s.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i').test(hay);
+      if (jobSkills.some((js) => js.toLowerCase() === s.toLowerCase())) return true;
+      return matchesWholeTerm(job?.title || '', s);
     });
     if (matched.length > 0) {
-      reasons.push({ key: 'skills', status: 'match', text: `Matches skill${matched.length > 1 ? 's' : ''} in title: ${matched.join(', ')}` });
+      reasons.push({ key: 'skills', status: 'match', text: `Matches skill${matched.length > 1 ? 's' : ''}: ${matched.join(', ')}` });
     } else {
-      reasons.push({ key: 'skills', status: 'unclear', text: 'Skills not shown in summary — check full JD' });
+      reasons.push({ key: 'skills', status: 'unclear', text: 'Skills not confirmed in summary — check full JD' });
     }
   }
 

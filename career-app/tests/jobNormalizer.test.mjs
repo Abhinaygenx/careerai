@@ -12,6 +12,10 @@ import {
   isIndiaLocation,
   isIndiaEligibleRemote,
   prioritizeRolesForSsr,
+  classifyApplyLink,
+  extractSkills,
+  matchesJobSearch,
+  rankAndSpreadRoles,
   normalizeJobRecord,
   computeListingAgeAndFlags,
   detectRepost,
@@ -379,4 +383,87 @@ test('SSR prioritization keeps Internships & Product Management Intern ahead of 
   assert.equal(ssr[0].id, 'pm-intern');
   assert.equal(ssr[1].id, 'unspec-1');
   assert.equal(ssr.length, 50);
+});
+
+test('Internship audit regressions: Stripe coordinator & full-time trainees/apprentices excluded from Internships', () => {
+  // Stripe full-time role that mentions managing an internship program must NOT be Internship
+  assert.equal(
+    inferOpportunityKind(
+      'People Support Associate (Recruitment Coordination)',
+      'Create and project manage a meaningful internship program for our global intern community.',
+      'Job',
+      'Full-time'
+    ),
+    'Job'
+  );
+  // Full-time Trainee / Apprentice belongs in New Grad (Fresher jobs), not Internship
+  assert.equal(inferOpportunityKind('HR Trainee – Recruitment & HR Operations', '', 'Job', 'Full-time'), 'New Grad');
+  assert.equal(inferOpportunityKind('Data Engineer Apprentice', '', 'Job', 'Full-time'), 'New Grad');
+  // Real student intern stays Internship
+  assert.equal(inferOpportunityKind('Product Management Intern', 'Join us for a 12-week internship.', 'Job', ''), 'Internship');
+  // Senior Internal Audit Analyst stays Job
+  assert.equal(inferOpportunityKind('Senior Internal Audit Analyst', '', 'Job', 'Full-time'), 'Job');
+});
+
+test('Link classification: Employer site only for recognised ATS/employer, Aggregator, or External link', () => {
+  assert.equal(classifyApplyLink('https://boards.greenhouse.io/rubrik/jobs/1', 'Greenhouse', 'Rubrik'), 'Employer site');
+  assert.equal(classifyApplyLink('https://kla.wd1.myworkdayjobs.com/en-US/Search/job/123', 'SpeedyApply', 'KLA'), 'Employer site');
+  assert.equal(classifyApplyLink('https://www.google.com/about/careers/jobs/1', 'SpeedyApply', 'Google'), 'Employer site');
+  assert.equal(classifyApplyLink('https://remotive.com/remote-jobs/123', 'Remotive', 'Acme'), 'Aggregator');
+  assert.equal(classifyApplyLink('https://remoteok.com/remote-jobs/123', 'RemoteOK', 'Acme'), 'Aggregator');
+  assert.equal(classifyApplyLink('https://random-startup-portal.example.org/apply/99', 'SpeedyApply', 'Acme Corp'), 'External link');
+});
+
+test('Whole-term skill extraction & search (Java != JavaScript, no ordinary go/R matches)', () => {
+  const jsSkills = extractSkills('Frontend Developer', 'Build UIs with JavaScript, React, and you will go far. R is mentioned here? No.');
+  assert.ok(jsSkills.includes('JavaScript'));
+  assert.ok(jsSkills.includes('React'));
+  assert.ok(!jsSkills.includes('Java'));
+  assert.ok(!jsSkills.includes('Go'));
+  assert.ok(!jsSkills.includes('R'));
+
+  const goRSkills = extractSkills('Backend Engineer', 'Tech stack: Python, Go, R, PostgreSQL.');
+  assert.ok(goRSkills.includes('Python'));
+  assert.ok(goRSkills.includes('Go'));
+  assert.ok(goRSkills.includes('R'));
+  assert.ok(goRSkills.includes('PostgreSQL'));
+
+  const jsJob = { title: 'Frontend Developer', company: 'Acme', skills: ['JavaScript', 'React'], location: 'Bengaluru' };
+  const javaJob = { title: 'Backend Engineer', company: 'Beta', skills: ['Java', 'SQL'], location: 'Pune' };
+  assert.equal(matchesJobSearch(jsJob, 'java'), false);
+  assert.equal(matchesJobSearch(javaJob, 'java'), true);
+  assert.equal(matchesJobSearch(jsJob, 'javascript'), true);
+  assert.equal(matchesJobSearch(jsJob, 'react'), true);
+  assert.equal(matchesJobSearch(jsJob, 'acme'), true);
+  assert.equal(matchesJobSearch(jsJob, 'go'), false);
+
+  // Missing skills NEVER produce "unlikely" / "mismatch"
+  const elig = evaluateEligibility(
+    { title: 'Software Engineer Intern', type: 'Tech', location: 'Bengaluru', workMode: 'Hybrid', batches: ['2027'], skills: [] },
+    { batch: '2027', skills: ['Rust', 'Kubernetes'] }
+  );
+  assert.notEqual(elig.verdict, 'unlikely');
+  assert.equal(elig.reasons.find((r) => r.key === 'skills')?.status, 'unclear');
+});
+
+test('Ranking: India before remote, newest first, company spacing never drops or duplicates roles', () => {
+  const input = [
+    { id: 'r1', company: 'RemoteCo', location: 'Worldwide', postedAt: '2026-12-25T00:00:00.000Z' },
+    { id: 'a1', company: 'Amazon', location: 'Bengaluru, India', postedAt: '2026-12-24T00:00:00.000Z' },
+    { id: 'a2', company: 'Amazon', location: 'Bengaluru, India', postedAt: '2026-12-23T00:00:00.000Z' },
+    { id: 'a3', company: 'Amazon', location: 'Bengaluru, India', postedAt: '2026-12-22T00:00:00.000Z' },
+    { id: 'g1', company: 'Google', location: 'Hyderabad, India', postedAt: '2026-12-21T00:00:00.000Z' },
+    { id: 'u1', company: 'UndatedCo', location: 'Pune, India', postedAt: null },
+  ];
+  const ranked = rankAndSpreadRoles(input);
+  // No drops or duplicates
+  assert.equal(ranked.length, input.length);
+  assert.deepEqual(ranked.map((x) => x.id).sort(), input.map((x) => x.id).sort());
+  // India roles ALWAYS before worldwide remote
+  assert.equal(ranked[ranked.length - 1].id, 'r1');
+  // Amazon run broken up by Google before repeating
+  assert.equal(ranked[0].id, 'a1');
+  assert.equal(ranked[1].id, 'g1');
+  // Undated India role stays after dated India roles, still before remote
+  assert.ok(ranked.findIndex((x) => x.id === 'u1') < ranked.findIndex((x) => x.id === 'r1'));
 });

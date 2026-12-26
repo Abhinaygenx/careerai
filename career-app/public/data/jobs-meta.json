@@ -1,6 +1,6 @@
 {
-  "syncedAt": "2026-12-26T15:06:45.154Z",
-  "totalIndia": 1428,
+  "syncedAt": "2026-12-26T15:21:55.444Z",
+  "totalIndia": 1429,
   "totalGlobal": 4000,
   "directAtsIndia": 1141,
   "directAtsGlobal": 4000,
@@ -10,6 +10,7 @@
     "Greenhouse": 499,
     "Lever": 265,
     "Ashby": 26,
+    "Himalayas": 1,
     "Arbeitnow": 4,
     "RemoteOK": 2,
     "Remotive": 6,
@@ -21,7 +22,9 @@
     "Ashby": 699,
     "Lever": 109
   },
-  "failedSources": [],
+  "failedSources": [
+    "jby"
+  ],
   "preservedFromLastRun": {
     "india": 0,
     "global": 0
@@ -34,6 +37,6 @@
     "used": false
   },
   "repostedCount": 0,
-  "durationMs": 56023,
+  "durationMs": 62215,
   "schemaVersion": 2
 }

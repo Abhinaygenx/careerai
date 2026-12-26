@@ -14,12 +14,13 @@ import type {
   BatchYear,
   EmploymentType,
   ExperienceLevel,
+  LinkKind,
   OpportunityKind,
   RawSourceFields,
   WorkMode,
 } from './jobNormalizer.mjs';
 
-export type { BatchYear, EmploymentType, ExperienceLevel, OpportunityKind, RawSourceFields, WorkMode };
+export type { BatchYear, EmploymentType, ExperienceLevel, LinkKind, OpportunityKind, RawSourceFields, WorkMode };
 export type SourceBadge = 'Live' | 'Rolling' | 'Portal';
 
 export interface Internship {
@@ -31,6 +32,8 @@ export interface Internship {
   stipend: string;
   duration: string;
   applyUrl: string;
+  linkKind?: LinkKind;
+  skills?: string[];
   location?: string;
   workMode?: WorkMode;
   employmentType?: EmploymentType;
@@ -40,6 +43,7 @@ export interface Internship {
   postedAt?: string | null;
   firstSeenAt?: string | null;
   lastVerifiedAt?: string | null;
+  linkCheckedAt?: string | null;
   repostedAt?: string | null;
   repostCount?: number;
   isDeadlineEstimated?: boolean;

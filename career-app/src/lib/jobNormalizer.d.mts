@@ -13,6 +13,8 @@ export interface RawSourceFields {
   stipend: string | null;
 }
 
+export type LinkKind = 'Employer site' | 'Aggregator' | 'External link';
+
 export interface NormalizedJob {
   id: string;
   title: string;
@@ -25,11 +27,14 @@ export interface NormalizedJob {
   stipend: string;
   duration: string;
   applyUrl: string;
+  linkKind?: LinkKind;
+  skills?: string[];
   source: string;
   sourceBadge: 'Live' | 'Rolling' | 'Portal';
   postedAt: string | null;
   firstSeenAt: string;
   lastVerifiedAt: string;
+  linkCheckedAt?: string | null;
   repostedAt?: string | null;
   repostCount?: number;
   deadline: string | null;
@@ -94,7 +99,12 @@ export function prioritizeRolesForSsr<T extends { opportunityType?: string; expe
 export function isExplicitlyGlobalLocation(loc?: string | null): boolean;
 export function isIndiaEligibleRemote(loc?: string | null, description?: string | null): boolean;
 export function getCategory(title?: string | null, category?: string | null): 'Tech' | 'Finance' | 'Design' | 'Marketing';
-export function inferOpportunityKind(title?: string | null, description?: string | null, fallback?: OpportunityKind): OpportunityKind;
+export function inferOpportunityKind(title?: string | null, description?: string | null, fallback?: OpportunityKind, rawEmploymentType?: string | null): OpportunityKind;
+export function classifyApplyLink(applyUrl?: string | null, source?: string | null, company?: string | null): LinkKind;
+export function extractSkills(title?: string | null, description?: string | null, maxSkills?: number): string[];
+export function matchesWholeTerm(haystack?: string | null, term?: string | null): boolean;
+export function matchesJobSearch(job: { title?: string | null; company?: string | null; location?: string | null; source?: string | null; type?: string | null; employmentType?: string | null; workMode?: string | null; skills?: string[] | null }, rawQuery?: string | null): boolean;
+export function rankAndSpreadRoles<T extends { id?: string; company?: string; location?: string; postedAt?: string | null }>(items: T[]): T[];
 export function extractExperience(title?: string | null, description?: string | null, kind?: OpportunityKind): { level: ExperienceLevel; detail: string };
 export function extractBatches(title?: string | null, description?: string | null, kind?: OpportunityKind, sourceHint?: string): BatchYear[];
 export function extractWorkMode(input: { rawWorkMode?: string | null; rawLocation?: string | null; title?: string | null; description?: string | null }): WorkMode;
@@ -108,5 +118,5 @@ export function detectRepost(previousRow?: NormalizedJob | null, nextRow?: Parti
 export function isDefinitiveDeadStatus(status: number): boolean;
 export function isClosedJobResponse(finalUrl?: string | null, bodyText?: string | null): boolean;
 export function mergeRowsPreservingFailedBoards(input: { freshRows?: NormalizedJob[]; previousRows?: NormalizedJob[]; failedBoardKeys?: Set<string> | string[]; closedIds?: Set<string> | string[] }): { rows: NormalizedJob[]; preservedCount: number };
-export function evaluateEligibility(job: { title?: string | null; type?: string | null; location?: string | null; workMode?: string | null; batches?: string[] | null; raw?: { title?: string | null } | null }, profile?: EligibilityProfile | null): EligibilityResult;
+export function evaluateEligibility(job: { title?: string | null; type?: string | null; location?: string | null; workMode?: string | null; batches?: string[] | null; skills?: string[] | null; raw?: { title?: string | null } | null }, profile?: EligibilityProfile | null): EligibilityResult;
 export function migrateTrackerMap(rawLegacy?: Record<string, unknown> | null, rawV2?: Record<string, unknown> | null): Record<string, TrackerEntry>;

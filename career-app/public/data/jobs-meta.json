@@ -1,6 +1,6 @@
 {
-  "syncedAt": "2026-12-26T03:37:11.083Z",
-  "totalIndia": 2064,
+  "syncedAt": "2026-12-26T12:00:54.262Z",
+  "totalIndia": 2067,
   "totalGlobal": 3500,
   "directAtsIndia": 1600,
   "directAtsGlobal": 3500,
@@ -10,18 +10,17 @@
     "Greenhouse": 918,
     "Lever": 265,
     "Ashby": 65,
-    "Himalayas": 3,
-    "Arbeitnow": 1,
+    "Arbeitnow": 4,
     "RemoteOK": 11,
     "Remotive": 7,
-    "SpeedyApply": 438,
-    "SimplifyJobs": 4
+    "SimplifyJobs": 7,
+    "SpeedyApply": 438
   },
   "sourcesGlobal": {
-    "Greenhouse": 2505,
-    "SmartRecruiters": 337,
-    "Ashby": 573,
+    "SmartRecruiters": 348,
+    "Greenhouse": 2495,
+    "Ashby": 572,
     "Lever": 85
   },
-  "durationMs": 7138
+  "durationMs": 11839
 }

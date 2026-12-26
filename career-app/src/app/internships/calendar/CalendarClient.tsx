@@ -37,6 +37,7 @@ import {
   rankAndSpreadRoles,
 } from '@/lib/jobNormalizer.mjs';
 import type { TrackerEntry, TrackerStatus } from '@/lib/jobNormalizer.mjs';
+import { fetchSnapshotWithTimeout } from '@/lib/snapshotLoader.mjs';
 import FilterDropdown, { DropdownOption } from './FilterDropdown';
 import styles from './JobCalendar.module.css';
 
@@ -265,6 +266,7 @@ export default function CalendarClient({
   );
   const [companyCount, setCompanyCount] = useState<number>(initialCompanyCount ?? 75);
   const [snapshotHydrated, setSnapshotHydrated] = useState<boolean>(false);
+  const [snapshotError, setSnapshotError] = useState<string | null>(null);
   const [sources, setSources] = useState<string[]>(initialSources ?? []);
   const [loading, setLoading] = useState(false);
 
@@ -552,30 +554,34 @@ export default function CalendarClient({
     }
   };
 
-  // Hydrate full CDN snapshot on mount so search/filters cover ALL 1,900+ India / 3,500+ Global roles instantaneously
+  // Hydrate full CDN snapshot on mount with AbortController timeout and honest error/Retry state
   const loadSnapshotFromCdn = async (india: boolean, silent = false) => {
     if (!silent) setLoading(true);
+    setSnapshotError(null);
+    const listUrl = india ? '/data/jobs-india.json' : '/data/jobs-global.json';
     try {
-      const [listRes, metaRes] = await Promise.all([
-        fetch(india ? '/data/jobs-india.json' : '/data/jobs-global.json'),
+      const [listResult, metaRes] = await Promise.all([
+        fetchSnapshotWithTimeout<Internship>(listUrl, { timeoutMs: 12000 }),
         fetch('/data/jobs-meta.json').catch(() => null),
       ]);
-      if (!listRes.ok) throw new Error('Snapshot missing');
-      const fullList = (await listRes.json()) as Internship[];
-      if (Array.isArray(fullList) && fullList.length > 0) {
-        setItems(fullList);
-        setLiveCount(fullList.filter((i) => i.sourceBadge === 'Live').length);
-        setSources(Array.from(new Set(fullList.map((i) => i.source || 'Official Portal'))));
-        setSnapshotHydrated(true);
-        if (metaRes && metaRes.ok) {
-          const meta = await metaRes.json();
-          if (meta?.syncedAt) setSyncedAt(meta.syncedAt);
-          if (typeof meta?.companyCount === 'number') setCompanyCount(meta.companyCount);
-        }
-        return true;
+      if (!listResult.ok) {
+        setSnapshotError(listResult.error);
+        return false;
       }
-      return false;
+      const fullList = listResult.data;
+      setItems(fullList);
+      setLiveCount(fullList.filter((i) => i.sourceBadge === 'Live').length);
+      setSources(Array.from(new Set(fullList.map((i) => i.source || 'Official Portal'))));
+      setSnapshotHydrated(true);
+      setSnapshotError(null);
+      if (metaRes && metaRes.ok) {
+        const meta = await metaRes.json();
+        if (meta?.syncedAt) setSyncedAt(meta.syncedAt);
+        if (typeof meta?.companyCount === 'number') setCompanyCount(meta.companyCount);
+      }
+      return true;
     } catch {
+      setSnapshotError('Could not load the full job list. Please check your connection and retry.');
       return false;
     } finally {
       if (!silent) setLoading(false);
@@ -806,7 +812,7 @@ export default function CalendarClient({
   }, [activeItems]);
 
   const sortOptions: DropdownOption[] = [
-    { value: 'best', label: 'India First (Spaced)' },
+    { value: 'best', label: 'India first' },
     { value: 'newest', label: 'Newest Posted' },
     { value: 'live-first', label: 'Direct ATS First' },
     { value: 'deadline', label: 'Deadline First' },
@@ -1139,10 +1145,10 @@ export default function CalendarClient({
               <span className={styles.filterLabel}>Am I eligible?</span>
               <span
                 className={`${styles.tag} ${elig.verdict === 'likely-match'
-                    ? styles.eligMatch
-                    : elig.verdict === 'unlikely'
-                      ? styles.eligMismatch
-                      : styles.tagNeutralFlag
+                  ? styles.eligMatch
+                  : elig.verdict === 'unlikely'
+                    ? styles.eligMismatch
+                    : styles.tagNeutralFlag
                   }`}
               >
                 {elig.verdict === 'likely-match'
@@ -1709,9 +1715,11 @@ export default function CalendarClient({
           <div className={styles.feedColumn}>
             <div className={styles.paneHeader}>
               <span>
-                {loading || !snapshotHydrated
-                  ? 'Loading roles...'
-                  : `${filteredItems.length} ${filteredItems.length === 1 ? 'Role' : 'Roles'}`}
+                {snapshotError && !snapshotHydrated
+                  ? 'Load failed'
+                  : loading || !snapshotHydrated
+                    ? 'Loading roles...'
+                    : `${filteredItems.length} ${filteredItems.length === 1 ? 'Role' : 'Roles'}`}
               </span>
               <div style={{ width: '165px' }}>
                 <FilterDropdown
@@ -1781,7 +1789,24 @@ export default function CalendarClient({
             </div>
 
             <div className={styles.feedScroll}>
-              {loading || !snapshotHydrated ? (
+              {snapshotError && !snapshotHydrated ? (
+                <div className={styles.emptyState} role="alert">
+                  <p style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
+                    Could not load job listings
+                  </p>
+                  <p style={{ fontSize: '13px', marginBottom: '14px', color: 'var(--text-secondary)' }}>
+                    {snapshotError}
+                  </p>
+                  <button
+                    type="button"
+                    className={styles.actionBtn}
+                    onClick={() => loadSnapshotFromCdn(isIndiaMode, false)}
+                    disabled={loading}
+                  >
+                    <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Retry
+                  </button>
+                </div>
+              ) : loading || !snapshotHydrated ? (
                 <div className={styles.emptyState}>
                   <p style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
                     Loading {isIndiaMode ? 'India' : 'Global'} openings...
@@ -1900,11 +1925,10 @@ export default function CalendarClient({
                               <span className={`${styles.tag} ${styles.tagPay}`}>{item.stipend}</span>
                             )}
                             <span
-                              className={`${styles.tag} ${
-                                (item.linkKind || classifyApplyLink(item.applyUrl, item.source, item.company)) === 'Employer site'
+                              className={`${styles.tag} ${(item.linkKind || classifyApplyLink(item.applyUrl, item.source, item.company)) === 'Employer site'
                                   ? styles.tagDirect
                                   : styles.tagNeutralFlag
-                              }`}
+                                }`}
                             >
                               {item.linkKind || classifyApplyLink(item.applyUrl, item.source, item.company)}
                             </span>
@@ -1926,10 +1950,10 @@ export default function CalendarClient({
                             {rowElig && rowElig.verdict !== 'none' && (
                               <span
                                 className={`${styles.tag} ${rowElig.verdict === 'likely-match'
-                                    ? styles.eligMatch
-                                    : rowElig.verdict === 'unlikely'
-                                      ? styles.eligMismatch
-                                      : styles.tagNeutralFlag
+                                  ? styles.eligMatch
+                                  : rowElig.verdict === 'unlikely'
+                                    ? styles.eligMismatch
+                                    : styles.tagNeutralFlag
                                   }`}
                               >
                                 {rowElig.verdict === 'likely-match'

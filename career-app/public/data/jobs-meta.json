@@ -1,25 +1,26 @@
 {
-  "syncedAt": "2026-12-27T12:15:11.751Z",
+  "syncedAt": "2026-12-27T21:38:33.077Z",
   "totalIndia": 1409,
   "totalGlobal": 4000,
-  "directAtsIndia": 1131,
+  "directAtsIndia": 1125,
   "directAtsGlobal": 4000,
   "companyCount": 76,
   "sourcesIndia": {
     "SmartRecruiters": 351,
-    "Greenhouse": 492,
+    "Greenhouse": 486,
     "Lever": 265,
     "Ashby": 23,
+    "Himalayas": 1,
     "Arbeitnow": 1,
     "RemoteOK": 3,
     "Remotive": 6,
-    "SpeedyApply": 268
+    "SpeedyApply": 273
   },
   "sourcesGlobal": {
-    "SmartRecruiters": 376,
-    "Greenhouse": 2817,
-    "Ashby": 699,
-    "Lever": 108
+    "Ashby": 697,
+    "SmartRecruiters": 375,
+    "Greenhouse": 2821,
+    "Lever": 107
   },
   "failedSources": [],
   "preservedFromLastRun": {
@@ -33,7 +34,7 @@
   "paytmFallback": {
     "used": false
   },
-  "repostedCount": 21,
-  "durationMs": 25019,
+  "repostedCount": 22,
+  "durationMs": 27870,
   "schemaVersion": 2
 }

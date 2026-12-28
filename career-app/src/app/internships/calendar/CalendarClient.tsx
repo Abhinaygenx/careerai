@@ -41,7 +41,7 @@ import {
 } from '@/lib/jobNormalizer.mjs';
 import type { TrackerEntry, TrackerStatus } from '@/lib/jobNormalizer.mjs';
 import { fetchSnapshotWithTimeout } from '@/lib/snapshotLoader.mjs';
-import FilterDropdown, { DropdownOption } from './FilterDropdown';
+import FilterDropdown, { DropdownOption, MultiFilterDropdown } from './FilterDropdown';
 import styles from './JobCalendar.module.css';
 
 type PrimaryTab = 'internships' | 'fresher' | 'unspecified' | 'all';
@@ -75,6 +75,35 @@ const ELIGIBILITY_KEY = 'cs_job_eligibility_v1';
 const PREFILL_STORAGE_KEY = 'cs_job_search_prefill';
 
 const DIRECT_ATS_SOURCES = new Set(['Greenhouse', 'Lever', 'Ashby', 'SmartRecruiters']);
+
+const DEGREE_OPTIONS: DropdownOption[] = [
+  { value: '', label: 'Any degree' },
+  { value: 'B.Tech CS', label: 'B.Tech CS / CSE' },
+  { value: 'B.Tech / B.E.', label: 'B.Tech / B.E. (IT / ECE / All)' },
+  { value: 'BCA', label: 'BCA' },
+  { value: 'MCA', label: 'MCA' },
+  { value: 'B.Sc CS', label: 'B.Sc CS / IT' },
+  { value: 'M.Sc CS', label: 'M.Sc CS / Data Science' },
+  { value: 'M.Tech', label: 'M.Tech' },
+  { value: 'MBA', label: 'MBA' },
+  { value: 'BBA', label: 'BBA' },
+  { value: 'B.Com', label: 'B.Com' },
+  { value: 'CA / CFA', label: 'CA / CFA' },
+  { value: 'B.Des', label: 'B.Des / Design' },
+  { value: 'Any Graduate', label: 'Other / Any Graduate' },
+];
+
+const SKILL_OPTIONS: DropdownOption[] = [
+  'Python', 'Java', 'JavaScript', 'TypeScript', 'C++', 'Go',
+  'SQL', 'PostgreSQL', 'MySQL', 'MongoDB', 'Redis', 'Kafka',
+  'React', 'Next.js', 'Node.js', 'Angular', 'Vue', 'Django',
+  'Flask', 'FastAPI', 'Spring Boot', 'GraphQL', 'REST API',
+  'AWS', 'Azure', 'GCP', 'Docker', 'Kubernetes', 'Terraform',
+  'Linux', 'Git', 'PyTorch', 'TensorFlow', 'Machine Learning',
+  'Deep Learning', 'NLP', 'Pandas', 'NumPy', 'Spark', 'Airflow',
+  'Tableau', 'Power BI', 'Excel', 'Figma', 'Flutter', 'Kotlin',
+  'Swift', 'Android', 'iOS', 'SAP', 'Salesforce', 'Cybersecurity',
+].map((skill) => ({ value: skill, label: skill }));
 
 function formatIcsDate(date: Date): string {
   const y = date.getUTCFullYear();
@@ -1805,29 +1834,36 @@ export default function CalendarClient({
                       placeholder="Any batch"
                       ariaLabel="Your graduation batch"
                     />
-                    <input
-                      type="text"
+                    <FilterDropdown
                       value={eligDegree}
-                      onChange={(e) => setEligDegree(e.target.value)}
-                      placeholder="Degree (e.g. B.Tech CS, MBA)"
-                      className={styles.reportSelect}
-                      aria-label="Your degree"
+                      onChange={setEligDegree}
+                      options={DEGREE_OPTIONS}
+                      placeholder="Any degree"
+                      ariaLabel="Your degree"
+                      searchable
+                      searchPlaceholder="Search degree..."
                     />
-                    <input
-                      type="text"
-                      value={eligSkills}
-                      onChange={(e) => setEligSkills(e.target.value)}
-                      placeholder="Skills (e.g. React, Python, SQL)"
-                      className={styles.reportSelect}
-                      aria-label="Your skills"
+                    <MultiFilterDropdown
+                      values={eligSkills.split(',').map((s) => s.trim()).filter(Boolean)}
+                      onChange={(vals) => setEligSkills(vals.join(', '))}
+                      options={SKILL_OPTIONS}
+                      placeholder="Any skills"
+                      ariaLabel="Your skills"
+                      searchPlaceholder="Search skills..."
                     />
-                    <input
-                      type="text"
+                    <FilterDropdown
                       value={eligCity}
-                      onChange={(e) => setEligCity(e.target.value)}
-                      placeholder="City (e.g. Bengaluru)"
-                      className={styles.reportSelect}
-                      aria-label="Your city"
+                      onChange={setEligCity}
+                      options={[
+                        { value: '', label: 'Any city' },
+                        ...locationOptions
+                          .filter((o) => o.value !== 'All')
+                          .map((o) => ({ value: o.value, label: o.label, count: o.count })),
+                      ]}
+                      placeholder="Any city"
+                      ariaLabel="Your city"
+                      searchable
+                      searchPlaceholder="Search city..."
                     />
                     <label className={styles.eligCheckRow}>
                       <input

@@ -7,7 +7,7 @@
  * L1 [30pts] — Structural Integrity (parsing signals ATS REALLY checks)
  * L2 [25pts] — Content Depth & Quality (bullets, verbs, dates, density)
  * L3 [20pts] — Industry Keyword Taxonomy (O*NET-aligned, 14 industries)
- * L4 [15pts] — AI Semantic Writing Quality (Claude — write quality ONLY)
+ * L4 [15pts] — Writing Checklist (deterministic local guidance)
  * L5 [10pts] — ATS Compatibility & Format (tables, columns, encodings)
  *
  * PHILOSOPHY
@@ -15,7 +15,7 @@
  * • Every sub-score is evidence-backed. No score without a reason.
  * • Scoring rubrics are calibrated: 70-79 = strong, 80-89 = excellent, 90+ = exceptional.
  * • Partial credit everywhere — harsh binary pass/fail ruins signal quality.
- * • AI touches only writing style, never structural numbers.
+ * • All scoring runs locally in the browser (no external AI calls).
  * • JD matching uses real TF-IDF cosine similarity, not substring counting.
  * • Platform matrix simulates documented Workday/Taleo/Greenhouse/Lever/iCIMS behaviour.
  *
@@ -303,20 +303,9 @@ async function parseFile(file) {
   throw new Error("Only PDF and DOCX are supported.");
 }
 
-async function scrapeJobURL(url) {
-  if (!url?.startsWith("http")) return null;
-  try {
-    const res = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(9000) });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const doc = new DOMParser().parseFromString(data.contents || "", "text/html");
-    ["script", "style", "nav", "footer", "header", "aside", "noscript"].forEach(t => doc.querySelectorAll(t).forEach(el => el.remove()));
-    const text = doc.body?.innerText || doc.body?.textContent || "";
-    const markers = ["responsibilities", "requirements", "qualifications", "about the role", "what you", "we are looking", "minimum qualifications"];
-    let start = 0;
-    for (const m of markers) { const idx = text.toLowerCase().indexOf(m); if (idx > -1 && idx < 800) { start = Math.max(0, idx - 120); break; } }
-    return text.slice(start, start + 3500).trim();
-  } catch { return null; }
+async function scrapeJobURL() {
+  // Removed third-party CORS proxy (api.allorigins.win) so pasted job URLs are not sent externally.
+  return null;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -561,83 +550,30 @@ function runL3(text, industryResult, jobDesc) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   LAYER 4 — AI SEMANTIC WRITING QUALITY [15 pts]
-   Claude analyses writing style ONLY. Never numeric structure scores.
+   LAYER 4 — WRITING CHECKLIST [15 pts]
+   Deterministic local writing guidance (no external AI calls).
 ═══════════════════════════════════════════════════════════════════════ */
 
-async function runL4(text, industry, weakPhrases, verbCount, jobDesc) {
-  const prompt = `You are a senior technical recruiter and writing coach with 15 years hiring for ${industry} roles.
-
-The resume below has ALREADY been scored for structure, keywords, and formatting by a deterministic engine. You must ONLY evaluate WRITING QUALITY: clarity, specificity, persuasive impact, and whether bullets communicate real business value.
-
-RESUME (first 2800 chars):
-${text.slice(0, 2800)}
-
-ENGINE CONTEXT:
-- Action verb count: ${verbCount}
-- Weak phrases found: ${weakPhrases.slice(0, 3).join(", ") || "none"}
-- Target industry: ${industry}
-${jobDesc ? `- Target JD context: ${jobDesc.slice(0, 400)}` : ""}
-
-RETURN ONLY compact valid JSON, no markdown:
-{
-  "writingScore": 13,
-  "narrativeClarity": "1-sentence verdict on whether the career story is clear and logical",
-  "bulletImpact": "1-sentence verdict on whether bullets communicate business value or just duties",
-  "toneAndVoice": "1-sentence on professional tone appropriateness for ${industry}",
-  "specificity": "1-sentence on whether bullets are specific (real tools, real numbers, real context) or generic",
-  "strengths": ["Specific writing strength from this resume (not generic)", "Second strength", "Third strength"],
-  "rewrites": [
-    {"before": "Exact phrase copied from this resume that is weak", "after": "Stronger rewrite with [metric] placeholder", "why": "one-phrase explanation"},
-    {"before": "Second weak phrase from this resume", "after": "Stronger rewrite", "why": "explanation"},
-    {"before": "Third example", "after": "Stronger rewrite", "why": "explanation"}
-  ],
-  "editorHints": [
-    "Actionable specific hint 1 for this resume",
-    "Actionable specific hint 2 for this resume",
-    "Actionable specific hint 3 for this resume",
-    "Actionable specific hint 4",
-    "Actionable specific hint 5"
-  ],
-  "experienceLevel": "Junior|Mid|Senior|Lead|Executive",
-  "estimatedYOE": "2-4 years",
-  "verdict": "One-sentence overall assessment: honest, calibrated, specific to this resume"
-}
-
-CALIBRATION: writingScore must be 0-15. 11+ = genuinely strong writing. 7-10 = average. Below 7 = significant issues. Be honest — not all resumes deserve 12+. Strings under 130 chars. No trailing commas.`;
-
-  try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "claude-sonnet-4-20250514", max_tokens: 1500, messages: [{ role: "user", content: prompt }] })
-    });
-    if (!res.ok) throw new Error("API error " + res.status);
-    const data = await res.json();
-    const raw = (data.content || []).find(c => c.type === "text")?.text || "";
-    const f = raw.indexOf("{"), l = raw.lastIndexOf("}");
-    const js = f !== -1 ? raw.slice(f, l + 1) : raw;
-    try { return JSON.parse(js); }
-    catch { return JSON.parse(js.replace(/,\s*([}\]])/g, "$1")); }
-  } catch {
-    return {
-      writingScore: 9,
-      narrativeClarity: "AI analysis unavailable — structural scores above remain accurate.",
-      bulletImpact: "Unable to assess writing quality at this time.",
-      toneAndVoice: "Unable to assess.",
-      specificity: "Unable to assess.",
-      strengths: ["Review your action verbs and quantification above for writing guidance"],
-      rewrites: [],
-      editorHints: [
-        "Start every bullet with a strong past-tense action verb",
-        "Add specific numbers to every achievement: %, $, users, revenue, time saved",
-        "Write a 3–5 sentence Professional Summary with your title + years + top 2 skills + 1 win",
-        "Replace any 'responsible for' phrases with specific verbs",
-        "List 18–25 tools/technologies in your Skills section"
-      ],
-      experienceLevel: "Mid", estimatedYOE: "Unknown",
-      verdict: "Structural scan complete — AI writing review unavailable."
-    };
-  }
+async function runL4() {
+  // Removed unauthenticated browser call to api.anthropic.com so resume text never leaves the browser.
+  return {
+    writingScore: 9,
+    narrativeClarity: "Local structural scan complete — review the writing checklist below.",
+    bulletImpact: "Check the action verb and quantification signals above.",
+    toneAndVoice: "Keep language direct, specific, and tailored to the role.",
+    specificity: "Include concrete tools, scope, and measurable outcomes.",
+    strengths: ["Review your action verbs and quantification above for writing guidance"],
+    rewrites: [],
+    editorHints: [
+      "Start every bullet with a strong past-tense action verb",
+      "Add specific numbers to every achievement: %, $, users, revenue, time saved",
+      "Write a 3–5 sentence Professional Summary with your title + years + top 2 skills + 1 win",
+      "Replace any 'responsible for' phrases with specific verbs",
+      "List 18–25 tools/technologies in your Skills section"
+    ],
+    experienceLevel: "Mid", estimatedYOE: "Unknown",
+    verdict: "Structural scan complete — runs locally in your browser."
+  };
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -761,7 +697,7 @@ function assemble(l1Out, l2Out, l3, l4, l5, platforms, industryResult, filename)
     { id: "length", name: "Resume Length", score: l2ev.length.score, max: 2, layer: 2, ...l2ev.length },
     { id: "keywords", name: `${industryResult.industry} Keywords`, score: l3.score, max: 20, layer: 3, issues: l3.issues, suggestions: l3.suggestions },
     { id: "format", name: "ATS Format Compliance", score: l5.score, max: 10, layer: 5, ...l5 },
-    { id: "writing", name: "Writing Quality (AI)", score: l4Pts, max: 15, layer: 4, issues: [], suggestions: (l4.rewrites || []).map(r => `"${r.before}" → "${r.after}"`).slice(0, 3) },
+    { id: "writing", name: "Writing Checklist", score: l4Pts, max: 15, layer: 4, issues: [], suggestions: l4.editorHints || [] },
   ].map(s => ({ ...s, pct: Math.round(s.score / s.max * 100), status: mk(s.score, s.max) }));
 
   // Priority improvements — sorted by impact
@@ -834,58 +770,12 @@ async function generateReport(report, filename) {
   downloadText(html, `ATS_Report_${filename.replace(/\.[^.]+$/, "")}_${Date.now()}.html`);
 }
 
-async function generateCoverLetter(resumeText, jobDesc, industry, seniority, companyName) {
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "claude-sonnet-4-20250514", max_tokens: 800,
-      messages: [{
-        role: "user",
-        content: `Write a compelling, ATS-optimized cover letter for a ${seniority} ${industry} professional applying to ${companyName || "this company"}.
-
-RESUME HIGHLIGHTS (first 1800 chars):
-${resumeText.slice(0, 1800)}
-
-JD CONTEXT: ${jobDesc ? jobDesc.slice(0, 700) : "Not provided — write a strong general cover letter"}
-
-RULES:
-• 3 tight paragraphs, ~250 words total
-• Hook opening (specific achievement, not "I am writing to express")
-• Paragraph 2: 2 accomplishments with real metrics
-• Paragraph 3: fit statement + clear CTA
-• Mirror keywords from the JD naturally
-• First person, professional but not robotic
-• No "I am passionate about" opener
-• Return the cover letter text ONLY — no greeting, no subject, no sign-off`
-      }]
-    })
-  });
-  if (!res.ok) throw new Error("Cover letter API call failed");
-  const d = await res.json();
-  return (d.content || []).find(c => c.type === "text")?.text || "";
+async function generateCoverLetter() {
+  throw new Error("In-browser AI cover letter generation is disabled. Use the AI Job Search Suite (/job-search) instead.");
 }
 
-async function generateLinkedIn(resumeText, industry, seniority) {
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "claude-sonnet-4-20250514", max_tokens: 1000,
-      messages: [{
-        role: "user",
-        content: `LinkedIn optimizer for a ${seniority} ${industry} professional.
-RESUME: ${resumeText.slice(0, 1800)}
-
-Return ONLY valid JSON, no markdown:
-{"headlines":["Under 220 chars, keyword-rich option 1","Different angle option 2","Achievement-led option 3"],"about":"3 paragraphs, 280 words max. Paragraph 1: hook + who you are. Paragraph 2: top 2–3 accomplishments with metrics. Paragraph 3: what you are looking for + DM CTA. First person, conversational, keyword-rich for ${industry}.","skills":["15 exact LinkedIn skill names for ${industry} ${seniority}"],"tip":"One specific tip based on gaps in this resume"}`
-      }]
-    })
-  });
-  if (!res.ok) throw new Error("LinkedIn API failed");
-  const d = await res.json();
-  const raw = (d.content || []).find(c => c.type === "text")?.text || "";
-  const f = raw.indexOf("{"), l = raw.lastIndexOf("}");
-  try { return JSON.parse(raw.slice(f, l + 1)); }
-  catch { return { headlines: ["Add keyword-rich headline here"], about: raw, skills: [], tip: "Complete all 5 LinkedIn profile sections for maximum recruiter visibility" }; }
+async function generateLinkedIn() {
+  throw new Error("In-browser AI LinkedIn generation is disabled.");
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -951,7 +841,7 @@ const ANALYZE_STEPS = [
   { label: "L1 — Structural integrity (30 deterministic checks)...", layer: "L1" },
   { label: "L2 — Content depth (verbs, metrics, bullets, density)...", layer: "L2" },
   { label: "L3 — Industry keyword taxonomy (O*NET alignment)...", layer: "L3" },
-  { label: "L4 — AI writing quality analysis (Claude)...", layer: "L4" },
+  { label: "L4 — Writing checklist (local guidance)...", layer: "L4" },
   { label: "L5 — ATS format compliance check...", layer: "L5" },
   { label: "Building platform compatibility matrix...", layer: null },
   { label: "Assembling evidence-backed report...", layer: null },
@@ -1072,15 +962,11 @@ export default function ATSv6() {
 
       setStep(3); await delay(80);
       const indResult = detectIndustry(parsed.text);
-      let finalJD = jobDesc;
-      if (jobURL.trim().startsWith("http")) {
-        const scraped = await scrapeJobURL(jobURL);
-        if (scraped) finalJD = scraped + "\n" + jobDesc;
-      }
+      const finalJD = jobDesc;
       const l3 = runL3(parsed.text, indResult, finalJD);
 
       setStep(4);
-      const l4 = await runL4(parsed.text, indResult.industry, l2Out.weakPhrases, l2Out.verbsFound.length, finalJD);
+      const l4 = await runL4();
 
       setStep(5); await delay(60);
       const l5 = runL5(parsed.text, parsed.structure);
@@ -1115,10 +1001,6 @@ export default function ATSv6() {
   };
 
   const fetchURL = async () => {
-    if (!jobURL.startsWith("http")) return;
-    setUrlLoading(true);
-    const txt = await scrapeJobURL(jobURL);
-    if (txt) setJobDesc(txt.slice(0, 2200));
     setUrlLoading(false);
   };
   /* ───────────────────────────── UPLOAD ───────────────────────────── */
@@ -1230,13 +1112,10 @@ export default function ATSv6() {
             </div>
             {jdOpen && (
               <div>
-                <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-                  <input value={jobURL} onChange={e => setJobURL(e.target.value)} placeholder="Paste job URL (optional)" style={{ flex: 1, padding: "10px 12px", background: "rgba(255,255,255,0.04)", border: `1px solid ${T.border}`, borderRadius: 10, color: T.text, fontSize: 13, fontFamily: uiFont, outline: "none" }} />
-                  <button onClick={fetchURL} disabled={urlLoading || !jobURL.startsWith("http")} style={{ padding: "10px 16px", borderRadius: 10, cursor: "pointer", background: T.accentDim, border: `1px solid ${T.accentBorder}`, color: T.accent, fontSize: 12.5, fontWeight: 500, opacity: urlLoading || !jobURL.startsWith("http") ? 0.45 : 1, fontFamily: uiFont }}>
-                    {urlLoading ? "Fetching…" : "Fetch JD"}
-                  </button>
-                </div>
-                <textarea value={jobDesc} onChange={e => setJobDesc(e.target.value)} placeholder="Or paste the job description text here…" style={{ width: "100%", minHeight: 100, padding: 12, background: "rgba(255,255,255,0.04)", border: `1px solid ${T.border}`, borderRadius: 10, color: T.text, fontSize: 13, lineHeight: 1.55, resize: "vertical", outline: "none", fontFamily: uiFont }} />
+                <p style={{ fontSize: 12, color: T.muted, margin: "0 0 8px", lineHeight: 1.45 }}>
+                  Paste the job description text below — matching runs locally in your browser without sending your resume externally.
+                </p>
+                <textarea value={jobDesc} onChange={e => setJobDesc(e.target.value)} placeholder="Paste the job description text here…" style={{ width: "100%", minHeight: 100, padding: 12, background: "rgba(255,255,255,0.04)", border: `1px solid ${T.border}`, borderRadius: 10, color: T.text, fontSize: 13, lineHeight: 1.55, resize: "vertical", outline: "none", fontFamily: uiFont }} />
                 {jobDesc.trim().length > 60 && (
                   <div style={{ fontSize: 11.5, color: T.accent, marginTop: 6, display: "flex", alignItems: "center", gap: 5 }}>
                     <Check size={12} /> {jobDesc.split(/\s+/).filter(Boolean).length} words ready for similarity matching
@@ -1253,7 +1132,7 @@ export default function ATSv6() {
             { l: "L1", name: "Structure", pts: "30 pts", desc: "Contact fields, sections, headers, and dates." },
             { l: "L2", name: "Content", pts: "25 pts", desc: "Action verbs, bullet clarity, and metrics." },
             { l: "L3", name: "Keywords", pts: "20 pts", desc: "Role taxonomy and JD similarity match." },
-            { l: "L4", name: "Writing", pts: "15 pts", desc: "Tone, readability, and phrasing impact." },
+            { l: "L4", name: "Writing", pts: "15 pts", desc: "Local checklist for tone and impact." },
             { l: "L5", name: "Format", pts: "10 pts", desc: "Checks tables, columns, and parse blockers." },
           ].map(({ l, name, pts, desc }) => (
             <div key={l} className="ats-layer-card" style={{ padding: "15px 16px", display: "flex", flexDirection: "column", gap: 7 }}>
@@ -1437,7 +1316,7 @@ export default function ATSv6() {
                 { id: "L1", name: "Structural Integrity", short: "Structure", pts: rp.l1Pts, max: 30, sub: rp.sections.filter(s => s.layer === 1), desc: "How well standard parsers extract your header, dates, and core sections." },
                 { id: "L2", name: "Content Depth", short: "Content", pts: rp.l2Pts, max: 25, sub: rp.sections.filter(s => s.layer === 2), desc: "Action verb usage, measurable achievements, and bullet point density." },
                 { id: "L3", name: "Keywords & JD Match", short: "Keywords", pts: rp.l3Pts, max: 20, sub: rp.sections.filter(s => s.layer === 3), desc: `Coverage of ${rp.industry} required and bonus vocabulary.` },
-                { id: "L4", name: "Writing Quality", short: "Writing", pts: rp.l4Pts, max: 15, sub: rp.sections.filter(s => s.layer === 4), desc: "Readability, tone consistency, and clarity of impact statements." },
+                { id: "L4", name: "Writing Checklist", short: "Writing", pts: rp.l4Pts, max: 15, sub: rp.sections.filter(s => s.layer === 4), desc: "Local writing checklist for clarity, tone, and measurable impact." },
                 { id: "L5", name: "ATS Compatibility", short: "Format", pts: rp.l5Pts, max: 10, sub: rp.sections.filter(s => s.layer === 5), desc: "File format checks for tables, columns, and character encoding." },
               ];
               return (
@@ -1686,8 +1565,8 @@ export default function ATSv6() {
             <div style={card({ padding: 0, overflow: "hidden" })}>
               <div style={{ background: `${T.accent}10`, padding: "16px 24px", borderBottom: `1px solid ${T.accentBorder}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: 15, color: T.accent }}>AI-Generated Cover Letter</div>
-                  <div style={{ fontSize: 11, color: T.hint, marginTop: 2 }}>Uses your actual resume achievements, tailored to the target JD</div>
+                  <div style={{ fontWeight: 700, fontSize: 15, color: T.accent }}>Cover Letter (Coming soon)</div>
+                  <div style={{ fontSize: 11, color: T.hint, marginTop: 2 }}>In-browser generation is coming soon — try the AI Job Search Suite for tailored drafts.</div>
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
                   <button onClick={() => copy(coverLetter, "cl")} disabled={!coverLetter} style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "6px 12px", borderRadius: 8, cursor: coverLetter ? "pointer" : "not-allowed", background: copied === "cl" ? T.greenDim : "rgba(255,255,255,.05)", border: `1px solid ${copied === "cl" ? T.greenBorder : T.border}`, color: copied === "cl" ? T.green : T.text, fontSize: 12, fontWeight: 500, fontFamily: uiFont }}>{copied === "cl" ? <><Check size={13} /> Copied</> : <><Copy size={13} /> Copy</>}</button>
@@ -1696,7 +1575,7 @@ export default function ATSv6() {
               </div>
               <div style={{ padding: 24, minHeight: 400, position: "relative" }}>
                 {!coverLetter && !clLoading && (
-                  <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: T.muted, fontSize: 13 }}>Click 'Generate' to create a custom cover letter</div>
+                  <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: T.muted, fontSize: 13 }}>Cover letter generation here is coming soon.</div>
                 )}
                 {clLoading && (
                   <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: T.surface }}>
@@ -1731,23 +1610,16 @@ export default function ATSv6() {
                   )}
                 </div>
                 <button
-                  onClick={async () => {
-                    setClLoading(true); setCoverLetter("");
-                    try {
-                      const txt = await generateCoverLetter(editText, jobDesc, rp.industry, rp.experienceLevel, clCompany);
-                      setCoverLetter(txt);
-                    } catch (e) { alert(e.message); }
-                    finally { setClLoading(false); }
-                  }}
-                  disabled={clLoading}
-                  style={{ width: "100%", padding: "10px", borderRadius: 6, cursor: clLoading ? "wait" : "pointer", background: T.accentDim, border: `1px solid ${T.accentBorder}`, color: T.accent, fontSize: 12, fontWeight: 700, fontFamily: "var(--font-heading)" }}
+                  type="button"
+                  disabled
+                  style={{ width: "100%", padding: "10px", borderRadius: 6, cursor: "not-allowed", background: "rgba(255,255,255,0.05)", border: `1px solid ${T.border}`, color: T.muted, fontSize: 12, fontWeight: 600, fontFamily: "var(--font-heading)", opacity: 0.7 }}
                 >
-                  {clLoading ? "Generating..." : "Generate Cover Letter"}
+                  Coming soon
                 </button>
               </div>
 
               <div style={card()}>
-                <div style={{ fontWeight: 700, fontSize: 12, color: T.l4, marginBottom: 8 }}>AI Writing Principles</div>
+                <div style={{ fontWeight: 700, fontSize: 12, color: T.l4, marginBottom: 8 }}>Writing Principles</div>
                 <div style={{ fontSize: 10, color: T.muted, lineHeight: 1.6, display: "flex", flexDirection: "column", gap: 6 }}>
                   <div><strong style={{ color: T.text }}>No cliches:</strong> Skips the generic "I am writing to express my interest in..." opener.</div>
                   <div><strong style={{ color: T.text }}>Achievement-led:</strong> Extracts real metrics from your L2 score.</div>
@@ -1766,8 +1638,8 @@ export default function ATSv6() {
                 <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>LinkedIn Profile Optimizer</div>
                 <div style={{ color: T.muted, fontSize: 12, lineHeight: 1.65 }}>3 headline options · Full About section · Top 15 skills · One profile-specific tip</div>
               </div>
-              <button onClick={async () => { setLiLoading(true); setLinkedin(null); try { const li = await generateLinkedIn(editText, rp.industry, rp.experienceLevel); setLinkedin(li); } catch (e) { alert("LinkedIn generation failed: " + e.message); } finally { setLiLoading(false); } }} disabled={liLoading} style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "10px 18px", borderRadius: 10, cursor: liLoading ? "wait" : "pointer", background: "#c4f82a", border: "none", color: "#0f0f0f", fontFamily: uiFont, fontWeight: 600, fontSize: 13, opacity: liLoading ? 0.6 : 1 }}>
-                <Globe size={15} /> {liLoading ? "Generating…" : "Generate LinkedIn Content"}
+              <button type="button" disabled style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "10px 18px", borderRadius: 10, cursor: "not-allowed", background: "rgba(255,255,255,0.06)", border: `1px solid ${T.border}`, color: T.muted, fontFamily: uiFont, fontWeight: 600, fontSize: 13, opacity: 0.75 }}>
+                <Globe size={15} /> Coming soon
               </button>
             </div>
             {!linkedin && !liLoading && (

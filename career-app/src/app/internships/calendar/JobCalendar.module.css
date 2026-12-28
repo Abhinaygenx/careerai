@@ -1247,7 +1247,22 @@
 .filtersBackdrop,
 .filtersCloseBtn,
 .filtersMobileFooter {
-  display: none;
+  display: block;
+  flex-shrink: 0;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  margin-top: auto;
+}
+
+:global([data-theme="dark"]) .filtersMobileFooter {
+  background: rgba(18, 20, 18, 0.96);
+}
+
+.applyFiltersBtnConfirmed {
+  background: #22c55e !important;
+  color: #052e16 !important;
+  box-shadow: 0 4px 16px rgba(34, 197, 94, 0.28) !important;
 }
 
 .mobileFiltersBadge {

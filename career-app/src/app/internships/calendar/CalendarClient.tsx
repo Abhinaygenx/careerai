@@ -376,6 +376,9 @@ export default function CalendarClient({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [filtersDrawerOpen, setFiltersDrawerOpen] = useState(false);
+  const [filtersAppliedFlash, setFiltersAppliedFlash] = useState(false);
+  const feedScrollRef = useRef<HTMLDivElement>(null);
+  const appliedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Structured application tracker (Saved | Applied | Test | Interview | Offer | Rejected) + reminders
   const [trackerMap, setTrackerMap] = useState<Record<string, TrackerEntry>>({});
@@ -1633,6 +1636,30 @@ export default function CalendarClient({
     hasEligibilityProfile,
   ]);
 
+  const handleApplyFilters = () => {
+    setVisibleCount(40);
+    setFiltersDrawerOpen(false);
+    setFiltersAppliedFlash(true);
+    if (appliedTimerRef.current) clearTimeout(appliedTimerRef.current);
+    appliedTimerRef.current = setTimeout(() => setFiltersAppliedFlash(false), 2200);
+    if (feedScrollRef.current) {
+      feedScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    const label = `${filteredItems.length.toLocaleString()} ${filteredItems.length === 1 ? 'role' : 'roles'}`;
+    showToast(
+      activeFiltersCount > 0
+        ? `Filters applied — showing ${label}`
+        : `Showing all ${label}`,
+      'success'
+    );
+  };
+
+  useEffect(() => {
+    return () => {
+      if (appliedTimerRef.current) clearTimeout(appliedTimerRef.current);
+    };
+  }, []);
+
   return (
     <div className={styles.page}>
       {/* Editorial Top Header */}
@@ -2012,10 +2039,18 @@ export default function CalendarClient({
             <div className={styles.filtersMobileFooter}>
               <button
                 type="button"
-                className={styles.applyCta}
-                onClick={() => setFiltersDrawerOpen(false)}
+                className={`${styles.applyCta} ${filtersAppliedFlash ? styles.applyFiltersBtnConfirmed : ''}`}
+                onClick={handleApplyFilters}
               >
-                Show {filteredItems.length.toLocaleString()} {filteredItems.length === 1 ? 'Role' : 'Roles'}
+                {filtersAppliedFlash ? (
+                  <>
+                    <Check size={15} /> Applied · {filteredItems.length.toLocaleString()} {filteredItems.length === 1 ? 'Role' : 'Roles'}
+                  </>
+                ) : (
+                  <>
+                    Apply Filters ({filteredItems.length.toLocaleString()})
+                  </>
+                )}
               </button>
             </div>
           </aside>
@@ -2110,7 +2145,7 @@ export default function CalendarClient({
               </div>
             </div>
 
-            <div className={styles.feedScroll}>
+            <div ref={feedScrollRef} className={styles.feedScroll}>
               {snapshotError && !snapshotHydrated ? (
                 <div className={styles.emptyState} role="alert">
                   <p style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>

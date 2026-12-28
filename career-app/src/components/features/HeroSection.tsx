@@ -47,9 +47,9 @@ export default function HeroSection() {
 
                     {/* Headline */}
                     <h1 className={styles.title}>
-                        <span className={styles.animateFadeUp} style={{ animationDelay: '0.2s', display: 'inline-block' }}>The Ultimate </span>{' '}
+                        <span className={styles.animateFadeUp} style={{ animationDelay: '0.2s', display: 'inline-block' }}>The Ultimate</span>{' '}
                         <span className={`${styles.highlight} ${styles.animateFadeUp}`} style={{ animationDelay: '0.3s', display: 'inline-block' }}>ATS Score Checker</span><br />
-                        <span className={styles.animateFadeUp} style={{ animationDelay: '0.4s', display: 'inline-block' }}>& AI Career Tools</span>
+                        <span className={styles.animateFadeUp} style={{ animationDelay: '0.4s', display: 'inline-block' }}>&amp; AI Career Tools</span>
                     </h1>
 
                     {/* Subtitle */}
@@ -76,12 +76,6 @@ export default function HeroSection() {
                                 <line x1="8" y1="2" x2="8" y2="6"></line>
                                 <line x1="3" y1="10" x2="21" y2="10"></line>
                             </svg>
-                        </Link>
-                        <Link href="/demo" className={styles.secondaryBtn}>
-                            <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-                                <path d="M3 2L14 8L3 14V2Z" fill="currentColor" />
-                            </svg>
-                            Watch Demo
                         </Link>
                     </div>
 
@@ -210,6 +204,6 @@ export default function HeroSection() {
                     </div>
                 </div>
             </div>
-        </section >
+        </section>
     );
 }

@@ -1,7 +1,7 @@
 .hero {
     position: relative;
     min-height: auto;
-    padding: 64px 0 44px;
+    padding: 64px 0 40px;
     overflow: hidden;
     background: var(--background);
     display: flex;
@@ -78,12 +78,13 @@
 }
 
 .container {
+    width: 100%;
     max-width: 1180px;
     margin: 0 auto;
     padding: 0 24px;
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 48px;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 56px;
     align-items: center;
     position: relative;
     z-index: 1;
@@ -103,7 +104,7 @@
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--text-secondary);
-    margin-bottom: 24px;
+    margin-bottom: 18px;
 }
 
 .dot {
@@ -111,15 +112,16 @@
     height: 8px;
     border-radius: 50%;
     background: var(--accent);
+    flex-shrink: 0;
 }
 
 .title {
-    font-size: clamp(30px, 3.8vw, 44px);
+    font-size: clamp(32px, 3.6vw, 44px);
     font-weight: 500;
-    line-height: 1.12;
+    line-height: 1.14;
     color: var(--text-primary);
-    margin-bottom: 18px;
-    letter-spacing: -0.025em;
+    margin-bottom: 20px;
+    letter-spacing: -0.028em;
 }
 
 .highlight {
@@ -130,7 +132,6 @@
 }
 
 .animateFadeUp {
-    display: inline-block;
     opacity: 0;
     animation: fadeInUp 0.8s ease-out forwards;
 }
@@ -149,19 +150,21 @@
 
 
 .subtitle {
-    font-size: 15px;
+    font-size: 15.5px;
     line-height: 1.65;
     color: var(--text-secondary);
-    margin-bottom: 28px;
-    max-width: 460px;
+    margin-bottom: 30px;
+    max-width: 520px;
+    text-wrap: balance;
 }
 
 /* CTA */
 .cta {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 32px;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 28px;
 }
 
 .calendarBtn {
@@ -170,8 +173,8 @@
     justify-content: center;
     gap: 8px;
     min-height: 44px;
-    padding: 11px 20px;
-    font-size: 13px;
+    padding: 12px 22px;
+    font-size: 13.5px;
     font-weight: 600;
     color: var(--text-accent);
     background: rgba(196, 248, 42, 0.14);
@@ -207,9 +210,11 @@
 .primaryBtn {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 8px;
-    padding: 11px 22px;
-    font-size: 13px;
+    min-height: 44px;
+    padding: 12px 24px;
+    font-size: 13.5px;
     font-weight: 600;
     letter-spacing: 0.01em;
     color: var(--primary);
@@ -217,6 +222,7 @@
     text-decoration: none;
     border-radius: var(--radius-full);
     transition: all var(--transition-base);
+    white-space: nowrap;
 }
 
 .primaryBtn:hover {
@@ -232,31 +238,11 @@
     transform: translateX(4px);
 }
 
-.secondaryBtn {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 11px 22px;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--text-primary);
-    background: transparent;
-    text-decoration: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-full);
-    transition: all var(--transition-base);
-}
-
-.secondaryBtn:hover {
-    border-color: var(--primary);
-    background: var(--surface-hover);
-}
-
 /* Trust */
 .trust {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 14px;
 }
 
 .avatars {
@@ -296,6 +282,9 @@
 /* Preview */
 .preview {
     position: relative;
+    width: 100%;
+    max-width: 440px;
+    justify-self: end;
 }
 
 .scoreCard {
@@ -450,11 +439,12 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 14px 20px;
+    padding: 12px 18px;
     background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: var(--radius-full);
     box-shadow: var(--shadow-md);
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
     color: var(--text-primary);
     z-index: 3;
@@ -466,13 +456,13 @@
 }
 
 .floatingCard1 {
-    top: -20px;
-    right: 20px;
+    top: -18px;
+    right: -10px;
 }
 
 .floatingCard2 {
-    bottom: 60px;
-    left: -40px;
+    bottom: -30px;
+    left: 12px;
     animation-delay: 2s;
 }
 
@@ -489,14 +479,9 @@
 }
 
 @keyframes float {
-
     0%,
     100% {
         transform: translateY(0px);
-    }
-
-    50% {
-        transform: translateY(-10px);
     }
 
     50% {
@@ -530,7 +515,7 @@
 
 /* Trusted Companies Strip */
 .trustedWrapper {
-    margin-top: 120px;
+    margin-top: 64px;
     width: 100%;
     padding-top: 0;
     position: relative;
@@ -539,11 +524,11 @@
 
 .trustedLabel {
     text-align: center;
-    font-size: 14px;
+    font-size: 12px;
     font-weight: 500;
     color: var(--text-secondary);
-    margin-bottom: 24px;
-    letter-spacing: 0.05em;
+    margin-bottom: 20px;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
 }
 
@@ -582,7 +567,7 @@
 @media (max-width: 1024px) {
     .container {
         grid-template-columns: 1fr;
-        gap: 60px;
+        gap: 48px;
     }
 
     .content {
@@ -607,60 +592,97 @@
     }
 
     .preview {
-        max-width: 400px;
+        max-width: 420px;
+        justify-self: center;
         margin: 0 auto;
     }
 
+    .floatingCard1 {
+        right: 8px;
+    }
+
     .floatingCard2 {
-        left: 0;
+        left: 8px;
+    }
+
+    .trustedWrapper {
+        margin-top: 56px;
     }
 }
 
 @media (max-width: 640px) {
     .hero {
-        padding: 100px 0 80px;
+        padding: 40px 0 36px;
         min-height: auto;
     }
 
+    .container {
+        padding: 0 20px;
+        gap: 36px;
+    }
+
+    .label {
+        font-size: 11px;
+        margin-bottom: 14px;
+    }
+
     .title {
-        font-size: 32px;
+        font-size: 30px;
+        margin-bottom: 14px;
     }
 
     .subtitle {
-        font-size: 16px;
+        font-size: 15px;
+        margin-bottom: 24px;
     }
 
     .cta {
         flex-direction: column;
-        align-items: center;
+        align-items: stretch;
+        gap: 10px;
+        margin-bottom: 24px;
     }
 
     .primaryBtn,
-    .secondaryBtn {
+    .calendarBtn {
         width: 100%;
         justify-content: center;
     }
 
     .trust {
         flex-direction: column;
-        gap: 12px;
+        gap: 10px;
     }
 
     .scoreCard {
-        padding: 24px;
+        padding: 20px;
     }
 
     .scoreCircle {
         width: 140px;
         height: 140px;
+        margin-bottom: 22px;
     }
 
     .scoreNumber {
         font-size: 42px;
     }
 
+    .metric {
+        grid-template-columns: 92px 1fr 38px;
+        gap: 12px;
+    }
+
     .floatingCard1,
     .floatingCard2 {
         display: none;
+    }
+
+    .trustedWrapper {
+        margin-top: 44px;
+    }
+
+    .tickerContent {
+        gap: 40px;
     }
 }

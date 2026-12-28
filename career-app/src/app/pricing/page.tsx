@@ -254,7 +254,7 @@ export default function PricingPage() {
                             <Link href="/contact" className={styles.contactBtn}>
                                 Contact Sales
                             </Link>
-                            <Link href="/demo" className={styles.demoBtn}>
+                            <Link href="/contact" className={styles.demoBtn}>
                                 Book a Demo
                             </Link>
                         </div>

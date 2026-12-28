@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-27T09:55:06.948Z",
+  "updatedAt": "2026-12-28T10:57:42.964Z",
   "closedIds": [
     "ab-posthog-2081045946",
     "gh-razorpaysoftwareprivatelimited-2126334521",
@@ -9,6 +9,11 @@
     "sa-ng-585071802",
     "sa-ng-38300830",
     "sa-ng-1909425467",
-    "gh-pinterest-275322401"
+    "gh-pinterest-275322401",
+    "gh-gitlab-296078658",
+    "gh-newrelic-432966106",
+    "gh-mongodb-362102591",
+    "sa-ng-1318768080",
+    "sa-ng-605246576"
   ]
 }

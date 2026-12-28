@@ -716,7 +716,9 @@ export default function CalendarClient({
     setCurrentDate(next);
     setSelectedDay(null);
     setWindowFilter('All');
-    fetchMonth(next, isIndiaMode);
+    if (!snapshotHydrated) {
+      fetchMonth(next, isIndiaMode);
+    }
   };
 
   const buildCalendarUrl = useCallback(
@@ -1347,6 +1349,33 @@ export default function CalendarClient({
     }
     return map;
   }, [filteredItems, year, monthIdx]);
+
+  const calendarMonthStats = useMemo(() => {
+    const datedInMonth = Object.values(itemsByDay).reduce((sum, arr) => sum + arr.length, 0);
+    const undatedCount = filteredItems.filter((item) => !getCalendarEventDate(item)).length;
+
+    const findBestMonth = (list: Internship[]) => {
+      const counts = new Map<string, { year: number; monthIdx: number; count: number }>();
+      for (const item of list) {
+        const ev = getCalendarEventDate(item);
+        if (!ev) continue;
+        const y = ev.date.getFullYear();
+        const m = ev.date.getMonth();
+        const key = `${y}-${String(m + 1).padStart(2, '0')}`;
+        const prev = counts.get(key);
+        if (prev) prev.count += 1;
+        else counts.set(key, { year: y, monthIdx: m, count: 1 });
+      }
+      // Prefer the most recent month that has roles
+      const entries = Array.from(counts.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+      return entries[0]?.[1] || null;
+    };
+
+    const bestFiltered = datedInMonth === 0 ? findBestMonth(filteredItems) : null;
+    const bestAll = datedInMonth === 0 && !bestFiltered ? findBestMonth(activeItems) : null;
+
+    return { datedInMonth, undatedCount, bestFiltered, bestAll };
+  }, [itemsByDay, filteredItems, activeItems]);
 
   const selectedDayItems = useMemo(() => {
     if (selectedDay === null) return [];
@@ -2505,6 +2534,36 @@ export default function CalendarClient({
       ) : (
         /* Full Interactive Month Calendar View (Kept 100%) */
         <section className={styles.calendarShell}>
+          <div className={styles.primaryTabBar} role="tablist" aria-label="Job categories" style={{ paddingBottom: '10px', borderBottom: '1px solid var(--border-light)' }}>
+            {([
+              ['internships', 'Internships', tabBuckets.internships.length],
+              ['fresher', 'Fresher jobs', tabBuckets.fresher.length],
+              ['unspecified', 'Experience not specified', tabBuckets.unspecified.length],
+              ['all', 'All', tabBuckets.all.length],
+            ] as [PrimaryTab, string, number][]).map(([key, label, count]) => {
+              const isActive = kindFilter !== 'Saved' && activeTab === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  className={`${styles.primaryTabBtn} ${isActive ? styles.primaryTabBtnActive : ''}`}
+                  onClick={() => {
+                    if (kindFilter === 'Saved') setKindFilter('All');
+                    setActiveTab(key);
+                    setSelectedDay(null);
+                  }}
+                >
+                  <span>{label}</span>
+                  <span className={styles.primaryTabCount}>
+                    {loading || !snapshotHydrated ? '–' : count.toLocaleString()}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
           <div className={styles.monthBar}>
             <div className={styles.monthNavBtns}>
               <button
@@ -2534,7 +2593,9 @@ export default function CalendarClient({
                   const next = new Date(now.getFullYear(), now.getMonth(), 1);
                   setCurrentDate(next);
                   setSelectedDay(null);
-                  fetchMonth(next, isIndiaMode);
+                  if (!snapshotHydrated) {
+                    fetchMonth(next, isIndiaMode);
+                  }
                 }}
               >
                 Today
@@ -2550,9 +2611,79 @@ export default function CalendarClient({
               <span className={styles.legendItem}>
                 <span className={styles.legendDot} style={{ background: '#8b5cf6' }} /> New Grad
               </span>
-              <span style={{ opacity: 0.75 }}>· Dates show Deadline when listed, otherwise Posted on</span>
+              <span style={{ opacity: 0.75 }}>
+                · {calendarMonthStats.datedInMonth.toLocaleString()} in this month
+                {calendarMonthStats.undatedCount > 0 ? ` · ${calendarMonthStats.undatedCount.toLocaleString()} undated` : ''}
+              </span>
             </div>
           </div>
+
+          {snapshotHydrated && calendarMonthStats.datedInMonth === 0 && (
+            <div
+              className={styles.widenBanner}
+              role="status"
+              style={{ margin: '10px 14px 4px', justifyContent: 'space-between' }}
+            >
+              <span>
+                No roles have a posted date or deadline in{' '}
+                <strong>{currentDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</strong>
+                {activeTab !== 'all' ? ' for this tab' : ''}.
+              </span>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                {calendarMonthStats.bestFiltered && (
+                  <button
+                    type="button"
+                    className={styles.actionBtn}
+                    onClick={() => {
+                      const target = calendarMonthStats.bestFiltered!;
+                      setCurrentDate(new Date(target.year, target.monthIdx, 1));
+                      setSelectedDay(null);
+                    }}
+                  >
+                    Jump to{' '}
+                    {new Date(
+                      calendarMonthStats.bestFiltered.year,
+                      calendarMonthStats.bestFiltered.monthIdx,
+                      1
+                    ).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}{' '}
+                    ({calendarMonthStats.bestFiltered.count})
+                  </button>
+                )}
+                {!calendarMonthStats.bestFiltered && calendarMonthStats.bestAll && (
+                  <button
+                    type="button"
+                    className={styles.actionBtn}
+                    onClick={() => {
+                      const target = calendarMonthStats.bestAll!;
+                      setActiveTab('all');
+                      setCurrentDate(new Date(target.year, target.monthIdx, 1));
+                      setSelectedDay(null);
+                    }}
+                  >
+                    Show All in{' '}
+                    {new Date(
+                      calendarMonthStats.bestAll.year,
+                      calendarMonthStats.bestAll.monthIdx,
+                      1
+                    ).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}{' '}
+                    ({calendarMonthStats.bestAll.count})
+                  </button>
+                )}
+                {activeTab !== 'all' && (
+                  <button
+                    type="button"
+                    className={styles.actionBtn}
+                    onClick={() => {
+                      setActiveTab('all');
+                      setSelectedDay(null);
+                    }}
+                  >
+                    View All ({tabBuckets.all.length.toLocaleString()})
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className={styles.weekdayRow}>
             {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (

@@ -1,148 +1,159 @@
 import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'node:crypto';
-import nodemailer from 'nodemailer';
-import { Resend } from 'resend';
-import { signUnsubscribeToken } from '@/lib/alertsToken.mjs';
-import { getSiteUrl } from '@/lib/siteConfig';
+import { signAlertToken } from '@/lib/alertsToken.mjs';
+import { getAlertsRuntime, sendAlertEmail } from '@/lib/alertsRuntime';
+import { extractBearerToken, verifyFirebaseIdToken } from '@/lib/firebaseVerify.mjs';
+import {
+  handleAlertsDelete,
+  handleAlertsGet,
+  handleAlertsPost,
+} from '@/lib/alertsHandler.mjs';
+import { getAlertSiteUrl } from '@/lib/siteConfig';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const recentSubmits = new Map<string, number>();
+async function verifyRequestAuth(request: NextRequest) {
+  const token = extractBearerToken(request.headers.get('authorization'));
+  if (!token) return null;
+  return verifyFirebaseIdToken(token);
+}
 
-function escapeHtml(val: string): string {
-  return String(val || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+function getClientIp(request: NextRequest): string {
+  return (
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    request.headers.get('x-real-ip') ||
+    'unknown'
+  );
+}
+
+function classifyAlertsError(err: unknown): { status: number; message: string; name: string; code: string | null } {
+  const e = err as { name?: unknown; code?: unknown; message?: unknown } | null;
+  const name = typeof e?.name === 'string' ? e.name : 'Error';
+  const code = typeof e?.code === 'string' ? e.code : null;
+  const msg = typeof e?.message === 'string' ? e.message : '';
+
+  if (
+    name === 'PrismaClientInitializationError' ||
+    code === 'P1001' ||
+    code === 'P1002' ||
+    code === 'P1017'
+  ) {
+    return {
+      status: 503,
+      message: 'Alerts database is temporarily unreachable. Please try again shortly.',
+      name,
+      code,
+    };
+  }
+
+  if (
+    code === 'P2021' ||
+    code === 'P2022' ||
+    (name === 'TypeError' && /alert(Subscription|RateLimit)/i.test(msg))
+  ) {
+    return {
+      status: 503,
+      message: 'Alerts storage is still being initialized. Please refresh and try again shortly.',
+      name,
+      code,
+    };
+  }
+
+  if (/ALERTS_SIGNING_SECRET/i.test(msg)) {
+    return {
+      status: 503,
+      message: 'Alerts are temporarily misconfigured. Please try again later.',
+      name,
+      code,
+    };
+  }
+
+  return {
+    status: 500,
+    message: 'Could not save your alert preferences right now. Please try again.',
+    name,
+    code,
+  };
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const runtime = getAlertsRuntime();
+    const authResult = await verifyRequestAuth(request);
+    const siteUrl = getAlertSiteUrl(request.nextUrl.origin);
+    const result = await handleAlertsGet({
+      runtime,
+      authResult,
+      siteUrl,
+      signToken: signAlertToken,
+    });
+    return NextResponse.json(result.body, {
+      status: result.status,
+      ...(result.headers ? { headers: result.headers } : {}),
+    });
+  } catch (err) {
+    const info = classifyAlertsError(err);
+    console.error('[alerts-get-error]', JSON.stringify({ name: info.name, code: info.code }));
+    return NextResponse.json({ available: false, signedIn: false, error: info.message }, { status: info.status });
+  }
 }
 
 export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json();
-    const email = String(body?.email || '').trim().toLowerCase().slice(0, 160);
-    const consent = body?.consent === true;
-    const region = body?.region === 'global' ? 'Global' : 'India';
-    const level = String(body?.level || 'Interns & 0–1 yr').trim().slice(0, 60);
-    const batch = String(body?.batch || '').trim().slice(0, 10);
-    const city = String(body?.city || '').trim().slice(0, 60);
-    const workMode = String(body?.workMode || 'All').trim().slice(0, 30);
-
-    if (!EMAIL_RE.test(email)) {
-      return NextResponse.json({ error: 'Please enter a valid email address.' }, { status: 400 });
-    }
-    if (!consent) {
-      return NextResponse.json(
-        { error: 'Please confirm that you want to receive job alert emails.' },
-        { status: 400 }
-      );
-    }
-
-    const ip =
-      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-      request.headers.get('x-real-ip') ||
-      'unknown';
-    const rlKey = `${ip}:${email}`;
-    const now = Date.now();
-    const prev = recentSubmits.get(rlKey);
-    if (prev && now - prev < 60 * 1000) {
-      return NextResponse.json(
-        { error: 'Please wait a moment before updating your alert again.' },
-        { status: 429 }
-      );
-    }
-    recentSubmits.set(rlKey, now);
-
-    const subId = crypto.randomBytes(8).toString('hex');
-    const token = signUnsubscribeToken({ email, subId, iat: now });
-    const siteUrl = getSiteUrl().replace(/\/$/, '');
-    const unsubscribeUrl = `${siteUrl}/api/internships/alerts/unsubscribe?token=${encodeURIComponent(token)}`;
-
-    const prefs = [
-      `Region: ${region}`,
-      `Level: ${level}`,
-      batch ? `Batch: ${batch}` : null,
-      city ? `City: ${city}` : null,
-      workMode && workMode !== 'All' ? `Work Mode: ${workMode}` : null,
-    ].filter(Boolean) as string[];
-
-    const subject = 'Confirm your careerstart.in Job Calendar alerts';
-    const html = `
-      <div style="font-family: system-ui, -apple-system, sans-serif; max-width: 560px; margin: 0 auto; color: #111; line-height: 1.55;">
-        <h2 style="margin: 0 0 12px;">You&apos;re opted in to Job Calendar alerts</h2>
-        <p style="margin: 0 0 12px;">We recorded your alert request on <strong>careerstart.in</strong> with these preferences:</p>
-        <ul style="margin: 0 0 16px; padding-left: 20px;">
-          ${prefs.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}
-        </ul>
-        <p style="margin: 0 0 20px;">
-          <a href="${siteUrl}/internships/calendar" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;text-decoration:none;border-radius:6px;font-weight:600;">
-            Open Job Calendar
-          </a>
-        </p>
-        <p style="font-size: 12px; color: #555; border-top: 1px solid #e5e7eb; padding-top: 12px;">
-          Changed your mind? <a href="${unsubscribeUrl}" style="color: #111;">Unsubscribe in one click</a>.
-        </p>
-      </div>
-    `;
-
-    let delivery: 'email' | 'pending-config' = 'pending-config';
-
-    if (process.env.RESEND_API_KEY) {
-      try {
-        const resend = new Resend(process.env.RESEND_API_KEY);
-        await resend.emails.send({
-          from: process.env.RESEND_FROM || 'careerstart.in <alerts@careerstart.in>',
-          to: email,
-          subject,
-          html,
-          headers: {
-            'List-Unsubscribe': `<${unsubscribeUrl}>`,
-            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-          },
-        });
-        delivery = 'email';
-      } catch (err) {
-        console.warn('Alert confirmation email via Resend failed:', err);
-      }
-    } else if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
-      try {
-        const transporter = nodemailer.createTransport({
-          service: 'gmail',
-          auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-        });
-        await transporter.sendMail({
-          from: process.env.EMAIL_USER,
-          to: email,
-          subject,
-          html,
-          headers: {
-            'List-Unsubscribe': `<${unsubscribeUrl}>`,
-            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-          },
-        });
-        delivery = 'email';
-      } catch (err) {
-        console.warn('Alert confirmation email via SMTP failed:', err);
-      }
-    }
-
-    console.log(
-      '[job-calendar-alert-subscribe]',
-      JSON.stringify({ subId, region, level, batch, city, workMode, delivery, at: new Date(now).toISOString() })
+  const runtime = getAlertsRuntime();
+  if (!runtime.ready || !runtime.store) {
+    return NextResponse.json(
+      {
+        available: false,
+        error: 'Alerts are coming soon. Please check back once alerts are enabled.',
+      },
+      { status: 503 }
     );
+  }
 
-    return NextResponse.json({
-      ok: true,
-      subId,
-      delivery,
-      unsubscribePath: `/api/internships/alerts/unsubscribe?token=${encodeURIComponent(token)}`,
-      message:
-        delivery === 'email'
-          ? 'Confirmation email sent with a one-click unsubscribe link.'
-          : 'Alert preferences saved (email delivery activates once SMTP/Resend keys are set on the server). You can unsubscribe anytime with one click.',
+  try {
+    const authResult = await verifyRequestAuth(request);
+    const body = await request.json().catch(() => ({}));
+    const siteUrl = getAlertSiteUrl(request.nextUrl.origin);
+
+    const result = await handleAlertsPost({
+      runtime,
+      authResult,
+      body,
+      ip: getClientIp(request),
+      siteUrl,
+      sendEmail: sendAlertEmail,
+      signToken: signAlertToken,
     });
-  } catch (error) {
-    console.error('Error subscribing to job alerts:', error);
-    return NextResponse.json({ error: 'Could not save alert right now.' }, { status: 500 });
+
+    if (result.logSubId) {
+      // Zero PII logged — only opaque subId
+      console.log('[alerts-subscribe]', JSON.stringify({ subId: result.logSubId, at: new Date().toISOString() }));
+    }
+
+    return NextResponse.json(result.body, {
+      status: result.status,
+      ...(result.headers ? { headers: result.headers } : {}),
+    });
+  } catch (err) {
+    const info = classifyAlertsError(err);
+    // Log sanitized error class/code only — never emails, tokens, or connection strings
+    console.error('[alerts-subscribe-error]', JSON.stringify({ name: info.name, code: info.code }));
+    return NextResponse.json({ error: info.message }, { status: info.status });
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const runtime = getAlertsRuntime();
+    const authResult = await verifyRequestAuth(request);
+    const result = await handleAlertsDelete({ runtime, authResult });
+    if (result.logSubId) {
+      console.log('[alerts-unsubscribe]', JSON.stringify({ subId: result.logSubId, at: new Date().toISOString() }));
+    }
+    return NextResponse.json(result.body, {
+      status: result.status,
+      ...(result.headers ? { headers: result.headers } : {}),
+    });
+  } catch (err) {
+    const info = classifyAlertsError(err);
+    console.error('[alerts-unsubscribe-error]', JSON.stringify({ name: info.name, code: info.code }));
+    return NextResponse.json({ error: info.message }, { status: info.status });
   }
 }

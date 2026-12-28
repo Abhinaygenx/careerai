@@ -2,6 +2,7 @@ import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import CalendarClient from './CalendarClient';
 import { getCalendarFeed } from '@/lib/internships';
+import { isAlertsProductionReady } from '@/lib/alertsConfig.mjs';
 import { prioritizeRolesForSsr } from '@/lib/jobNormalizer.mjs';
 import { Suspense } from 'react';
 
@@ -25,6 +26,7 @@ export default async function JobCalendarPage({ searchParams }: PageProps) {
   // Prioritize Internships, New Grad, and Fresher roles (plus non-senior "Not specified") in SSR
   // so active roles like "Product Management Intern" are always included on initial load.
   const ssrItems = prioritizeRolesForSsr(feed.items, 350);
+  const initialAlertsAvailable = isAlertsProductionReady(process.env).ready;
 
   return (
     <>
@@ -47,6 +49,7 @@ export default async function JobCalendarPage({ searchParams }: PageProps) {
             initialCompanyCount={feed.companyCount}
             initialTotalCount={feed.totalCount ?? feed.items.length}
             initialDirectAtsCount={directAtsTotal}
+            initialAlertsAvailable={initialAlertsAvailable}
           />
         </Suspense>
       </main>

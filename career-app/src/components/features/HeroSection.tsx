@@ -67,6 +67,16 @@ export default function HeroSection() {
                                 <path d="M3 8H13M13 8L9 4M13 8L9 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                         </Link>
+                        <Link href="/internships/calendar" className={styles.calendarBtn}>
+                            <span className={styles.calendarDot} aria-hidden="true"></span>
+                            Job Calendar
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                <line x1="16" y1="2" x2="16" y2="6"></line>
+                                <line x1="8" y1="2" x2="8" y2="6"></line>
+                                <line x1="3" y1="10" x2="21" y2="10"></line>
+                            </svg>
+                        </Link>
                         <Link href="/demo" className={styles.secondaryBtn}>
                             <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
                                 <path d="M3 2L14 8L3 14V2Z" fill="currentColor" />

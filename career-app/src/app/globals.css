@@ -6,6 +6,7 @@
    ============================================ */
 
 :root {
+  color-scheme: light;
   /* Typography */
   --font-body: var(--font-inter), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-heading: var(--font-display), var(--font-inter), -apple-system, BlinkMacSystemFont, sans-serif;
@@ -78,6 +79,7 @@
    ============================================ */
 
 [data-theme="dark"] {
+  color-scheme: dark;
   /* Background layers */
   --background: #0C0D0C;
   --background-secondary: #121312;
@@ -105,6 +107,31 @@
   --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.6);
   --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.3);
   --shadow-card-hover: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* Keep native <select> popups readable across both light & dark themes */
+select {
+  color-scheme: light;
+  background-color: var(--surface);
+  color: var(--text-primary);
+}
+
+select option,
+select optgroup {
+  background-color: var(--surface);
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] select {
+  color-scheme: dark;
+  background-color: var(--surface);
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] select option,
+[data-theme="dark"] select optgroup {
+  background-color: #171917;
+  color: #ECEEF0;
 }
 
 /* Smooth theme transition on all elements */

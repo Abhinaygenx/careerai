@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import AuthLink from '@/components/auth/AuthLink';
 import styles from './PricingSection.module.css';
 
 const plans = [
@@ -97,12 +98,22 @@ export default function PricingSection() {
                                 ))}
                             </ul>
 
-                            <Link
-                                href={plan.href}
-                                className={`${styles.cta} ${plan.popular ? styles.ctaPopular : ''}`}
-                            >
-                                {plan.cta}
-                            </Link>
+                            {plan.href.startsWith('/signup') ? (
+                                <AuthLink
+                                    mode="signup"
+                                    extraParams={plan.href.includes('plan=pro') ? { plan: 'pro' } : undefined}
+                                    className={`${styles.cta} ${plan.popular ? styles.ctaPopular : ''}`}
+                                >
+                                    {plan.cta}
+                                </AuthLink>
+                            ) : (
+                                <Link
+                                    href={plan.href}
+                                    className={`${styles.cta} ${plan.popular ? styles.ctaPopular : ''}`}
+                                >
+                                    {plan.cta}
+                                </Link>
+                            )}
                         </div>
                     ))}
                 </div>

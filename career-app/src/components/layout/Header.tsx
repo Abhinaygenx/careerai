@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import AuthLink from '@/components/auth/AuthLink';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import {
@@ -158,20 +159,26 @@ export default function Header() {
                             </div>
                         ) : (
                             <>
-                                <Link href="/login" className={styles.signIn}>Sign In</Link>
-                                <Link href="/signup" className={styles.getStarted}>Get Started Now</Link>
+                                <AuthLink mode="login" className={styles.signIn}>Sign In</AuthLink>
+                                <AuthLink mode="signup" className={styles.getStarted}>Get Started Now</AuthLink>
                             </>
                         )}
                     </div>
 
-                    <button
-                        className={styles.mobileMenuBtn}
-                        onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                        aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
-                        aria-expanded={mobileMenuOpen}
-                    >
-                        <span className={`${styles.hamburger} ${mobileMenuOpen ? styles.active : ''}`}></span>
-                    </button>
+                    <div className={styles.mobileHeaderActions}>
+                        <Link href="/internships/calendar" className={styles.mobileCalendarBtn}>
+                            <CalendarDays size={15} strokeWidth={2} />
+                            <span>Job Calendar</span>
+                        </Link>
+                        <button
+                            className={styles.mobileMenuBtn}
+                            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                            aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+                            aria-expanded={mobileMenuOpen}
+                        >
+                            <span className={`${styles.hamburger} ${mobileMenuOpen ? styles.active : ''}`}></span>
+                        </button>
+                    </div>
                 </div>
             </header>
 
@@ -264,8 +271,8 @@ export default function Header() {
                             </>
                         ) : (
                             <>
-                                <Link href="/login" className={styles.mobileSignIn} onClick={closeMobileMenu}>Sign In</Link>
-                                <Link href="/signup" className={styles.mobileGetStarted} onClick={closeMobileMenu}>Get Started Now</Link>
+                                <AuthLink mode="login" className={styles.mobileSignIn} onClick={closeMobileMenu}>Sign In</AuthLink>
+                                <AuthLink mode="signup" className={styles.mobileGetStarted} onClick={closeMobileMenu}>Get Started Now</AuthLink>
                             </>
                         )}
                     </div>

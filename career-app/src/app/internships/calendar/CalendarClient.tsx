@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
+import { useAuth } from '@/context/AuthContext';
+import { buildAuthUrl, persistReturnPath } from '@/lib/safeRedirect.mjs';
 import {
   AlertCircle,
   ArrowUpRight,
@@ -22,6 +24,7 @@ import {
   RefreshCw,
   Search,
   Share2,
+  SlidersHorizontal,
   Sparkles,
   UserCheck,
   X,
@@ -63,6 +66,7 @@ interface CalendarClientProps {
   initialCompanyCount?: number;
   initialTotalCount?: number;
   initialDirectAtsCount?: number;
+  initialAlertsAvailable?: boolean;
 }
 
 const SAVED_STORAGE_KEY = 'cs_job_calendar_saved_v1';
@@ -253,10 +257,12 @@ export default function CalendarClient({
   initialCompanyCount,
   initialTotalCount,
   initialDirectAtsCount,
+  initialAlertsAvailable = false,
 }: CalendarClientProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const { user, loading: authLoading, sendVerificationEmail, refreshUser } = useAuth();
 
   const [isIndiaMode, setIsIndiaMode] = useState(isIndia);
   const [items, setItems] = useState<Internship[]>(initialInternships);
@@ -340,6 +346,7 @@ export default function CalendarClient({
   const [visibleCount, setVisibleCount] = useState(40);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [filtersDrawerOpen, setFiltersDrawerOpen] = useState(false);
 
   // Structured application tracker (Saved | Applied | Test | Interview | Offer | Rejected) + reminders
   const [trackerMap, setTrackerMap] = useState<Record<string, TrackerEntry>>({});
@@ -353,12 +360,23 @@ export default function CalendarClient({
   const [eligCity, setEligCity] = useState('');
   const [hideUnlikely, setHideUnlikely] = useState(false);
 
-  // Opt-in Job Alerts modal
+  // Opt-in Daily Digest modal — button shows immediately from SSR config; never auto-opens on normal visits
+  const [alertsAvailable, setAlertsAvailable] = useState<boolean>(Boolean(initialAlertsAvailable));
   const [alertsModalOpen, setAlertsModalOpen] = useState(false);
-  const [alertEmail, setAlertEmail] = useState('');
+  const [alertRegion, setAlertRegion] = useState<'India' | 'Global'>(isIndia ? 'India' : 'Global');
+  const [alertLevel, setAlertLevel] = useState<string>('Interns & 0–1 yr');
+  const [alertBatch, setAlertBatch] = useState<string>('');
+  const [alertWorkMode, setAlertWorkMode] = useState<string>('All');
   const [alertConsent, setAlertConsent] = useState(false);
+  const [alertLoadingPrefs, setAlertLoadingPrefs] = useState(false);
   const [alertSubmitting, setAlertSubmitting] = useState(false);
-  const [alertResult, setAlertResult] = useState<{ ok: boolean; message: string; unsubscribePath?: string } | null>(null);
+  const [alertUnsubscribing, setAlertUnsubscribing] = useState(false);
+  const [alertHasActiveSub, setAlertHasActiveSub] = useState(false);
+  const [alertUnsubUrl, setAlertUnsubUrl] = useState<string | null>(null);
+  const [alertResendingVerify, setAlertResendingVerify] = useState(false);
+  const [alertResult, setAlertResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const restoredOpenAlertsRef = useRef(false);
+  const pendingAlertsTapRef = useRef(false);
 
   // Google Calendar OAuth sync state
   const [accessToken, setAccessToken] = useState<string | null>(null);
@@ -590,6 +608,12 @@ export default function CalendarClient({
 
   useEffect(() => {
     loadSnapshotFromCdn(isIndiaMode, true);
+    fetch('/api/internships/alerts')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && typeof d.available === 'boolean') setAlertsAvailable(d.available);
+      })
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -663,38 +687,61 @@ export default function CalendarClient({
     fetchMonth(next, isIndiaMode);
   };
 
+  const buildCalendarUrl = useCallback(
+    (includeOpenAlerts = false) => {
+      const params = new URLSearchParams();
+      params.set('month', formatMonthParam(currentDate));
+      params.set('tab', activeTab);
+      if (!isIndiaMode) params.set('india', 'false');
+      if (kindFilter !== 'All') {
+        params.set('type', kindFilter === 'New Grad' ? 'new-grad' : kindFilter.toLowerCase());
+      }
+      if (batchFilter !== 'All') params.set('batch', batchFilter);
+      if (expFilter !== 'All') {
+        params.set(
+          'exp',
+          expFilter === 'entry'
+            ? 'entry'
+            : expFilter === 'Fresher / 0–1 yr'
+              ? 'fresher'
+              : expFilter === '1–3 yrs'
+                ? '1-3'
+                : expFilter === '3+ yrs'
+                  ? '3+'
+                  : 'unspecified'
+        );
+      }
+      if (categoryFilter !== 'All') params.set('cat', categoryFilter);
+      if (locationFilter !== 'All') params.set('loc', locationFilter);
+      if (sourceFilter !== 'All') params.set('src', sourceFilter);
+      if (workModeFilter !== 'All') params.set('mode', workModeFilter);
+      if (employmentTypeFilter !== 'All') params.set('emp', employmentTypeFilter);
+      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      params.set('view', viewMode);
+      if (includeOpenAlerts) params.set('openAlerts', '1');
+      const qs = params.toString();
+      return qs ? `${pathname}?${qs}` : pathname;
+    },
+    [
+      currentDate,
+      activeTab,
+      isIndiaMode,
+      kindFilter,
+      batchFilter,
+      expFilter,
+      categoryFilter,
+      locationFilter,
+      sourceFilter,
+      workModeFilter,
+      employmentTypeFilter,
+      searchQuery,
+      viewMode,
+      pathname,
+    ]
+  );
+
   const handleShareView = async () => {
-    const params = new URLSearchParams();
-    params.set('month', formatMonthParam(currentDate));
-    if (!isIndiaMode) params.set('india', 'false');
-    if (kindFilter !== 'All') {
-      params.set('type', kindFilter === 'New Grad' ? 'new-grad' : kindFilter.toLowerCase());
-    }
-    if (batchFilter !== 'All') params.set('batch', batchFilter);
-    if (expFilter !== 'All') {
-      params.set(
-        'exp',
-        expFilter === 'entry'
-          ? 'entry'
-          : expFilter === 'Fresher / 0–1 yr'
-            ? 'fresher'
-            : expFilter === '1–3 yrs'
-              ? '1-3'
-              : expFilter === '3+ yrs'
-                ? '3+'
-                : 'unspecified'
-      );
-    } else {
-      params.set('exp', 'all');
-    }
-    if (categoryFilter !== 'All') params.set('cat', categoryFilter);
-    if (locationFilter !== 'All') params.set('loc', locationFilter);
-    if (sourceFilter !== 'All') params.set('src', sourceFilter);
-    if (workModeFilter !== 'All') params.set('mode', workModeFilter);
-    if (employmentTypeFilter !== 'All') params.set('emp', employmentTypeFilter);
-    if (searchQuery.trim()) params.set('q', searchQuery.trim());
-    params.set('view', viewMode);
-    const shareUrl = `${window.location.origin}${pathname}?${params.toString()}`;
+    const shareUrl = `${window.location.origin}${buildCalendarUrl(false)}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
       showToast('Shareable Job Calendar link copied!', 'success');
@@ -1013,22 +1060,129 @@ export default function CalendarClient({
     }
   };
 
+  const prefillAlertFormFromFilters = useCallback(() => {
+    setAlertRegion(isIndiaMode ? 'India' : 'Global');
+    setAlertLevel(expFilter === 'entry' ? 'Interns & 0–1 yr' : expFilter === 'All' ? 'Interns & 0–1 yr' : expFilter);
+    setAlertBatch(eligBatch || (batchFilter !== 'All' ? batchFilter : ''));
+    setAlertWorkMode(workModeFilter);
+    setAlertHasActiveSub(false);
+    setAlertUnsubUrl(null);
+    setAlertResult(null);
+  }, [isIndiaMode, expFilter, eligBatch, batchFilter, workModeFilter]);
+
+  const loadSignedInAlertPrefs = useCallback(async () => {
+    if (!user) return;
+    setAlertLoadingPrefs(true);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/internships/alerts', {
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      const data = await res.json().catch(() => null);
+      if (!data) return;
+      if (typeof data.available === 'boolean') setAlertsAvailable(data.available);
+      // Server returns saved preferences & unsubscribeUrl ONLY when email_verified is true
+      if (data.emailVerified && data.subscription) {
+        const sub = data.subscription;
+        setAlertRegion(sub.region === 'Global' ? 'Global' : 'India');
+        setAlertLevel(sub.level || 'Interns & 0–1 yr');
+        setAlertBatch(sub.batch || '');
+        setAlertWorkMode(sub.workMode || 'All');
+        setAlertHasActiveSub(Boolean(sub.active));
+        setAlertUnsubUrl(typeof data.unsubscribeUrl === 'string' ? data.unsubscribeUrl : null);
+        setAlertConsent(Boolean(sub.active));
+      } else {
+        setAlertHasActiveSub(false);
+        setAlertUnsubUrl(null);
+      }
+    } catch {
+      // Keep prefilled defaults on transient error
+    } finally {
+      setAlertLoadingPrefs(false);
+    }
+  }, [user]);
+
+  const openAlertsFlow = useCallback(() => {
+    if (!alertsAvailable) return;
+    if (authLoading) {
+      // Queue tap so slow mobile Firebase auth never silently drops the Alerts redirect
+      pendingAlertsTapRef.current = true;
+      showToast('Checking your sign-in status...', 'info');
+      return;
+    }
+    if (!user) {
+      const returnUrl = buildCalendarUrl(true);
+      persistReturnPath(returnUrl);
+      router.push(buildAuthUrl('login', returnUrl));
+      return;
+    }
+    prefillAlertFormFromFilters();
+    setAlertsModalOpen(true);
+    if (user.emailVerified) {
+      void loadSignedInAlertPrefs();
+    }
+  }, [alertsAvailable, authLoading, user, buildCalendarUrl, router, prefillAlertFormFromFilters, loadSignedInAlertPrefs]);
+
+  // Execute any queued Alerts tap as soon as authLoading resolves
+  useEffect(() => {
+    if (authLoading || !pendingAlertsTapRef.current) return;
+    pendingAlertsTapRef.current = false;
+    if (!alertsAvailable) return;
+    if (!user) {
+      const returnUrl = buildCalendarUrl(true);
+      persistReturnPath(returnUrl);
+      router.push(buildAuthUrl('login', returnUrl));
+      return;
+    }
+    prefillAlertFormFromFilters();
+    setAlertsModalOpen(true);
+    if (user.emailVerified) {
+      void loadSignedInAlertPrefs();
+    }
+  }, [authLoading, user, alertsAvailable, buildCalendarUrl, router, prefillAlertFormFromFilters, loadSignedInAlertPrefs]);
+
+  // Restore openAlerts=1 ONLY once after returning from sign-in; never auto-open on a normal visit
+  useEffect(() => {
+    if (searchParams.get('openAlerts') !== '1') return;
+    if (restoredOpenAlertsRef.current) return;
+    if (authLoading) return;
+
+    restoredOpenAlertsRef.current = true;
+    const cleaned = new URLSearchParams(searchParams.toString());
+    cleaned.delete('openAlerts');
+    window.history.replaceState({}, '', cleaned.toString() ? `${pathname}?${cleaned.toString()}` : pathname);
+
+    if (!alertsAvailable || !user) return;
+    prefillAlertFormFromFilters();
+    setAlertsModalOpen(true);
+    if (user.emailVerified) {
+      void loadSignedInAlertPrefs();
+    }
+  }, [searchParams, authLoading, user, alertsAvailable, pathname, prefillAlertFormFromFilters, loadSignedInAlertPrefs]);
+
   const handleSubmitAlerts = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) {
+      openAlertsFlow();
+      return;
+    }
     setAlertSubmitting(true);
     setAlertResult(null);
     try {
+      const idToken = await user.getIdToken();
+      // NEVER send email from client state — server reads it strictly from the verified Firebase ID token
       const res = await fetch('/api/internships/alerts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
         body: JSON.stringify({
-          email: alertEmail.trim(),
           consent: alertConsent,
-          region: isIndiaMode ? 'india' : 'global',
-          level: expFilter === 'entry' ? 'Interns & 0–1 yr' : expFilter,
-          batch: eligBatch || (batchFilter !== 'All' ? batchFilter : ''),
-          city: eligCity || (locationFilter !== 'All' ? locationFilter : ''),
-          workMode: workModeFilter,
+          region: alertRegion === 'Global' ? 'global' : 'india',
+          level: alertLevel,
+          batch: alertBatch.trim(),
+          workMode: alertWorkMode,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -1036,16 +1190,79 @@ export default function CalendarClient({
         setAlertResult({ ok: false, message: data?.error || 'Could not save alert.' });
         return;
       }
-      setAlertResult({
-        ok: true,
-        message: data?.message || 'Alert saved!',
-        unsubscribePath: data?.unsubscribePath,
-      });
-      showToast('Job alert preferences saved', 'success');
+      if (data?.activated) {
+        setAlertHasActiveSub(true);
+        if (typeof data.unsubscribeUrl === 'string') setAlertUnsubUrl(data.unsubscribeUrl);
+        setAlertResult({
+          ok: true,
+          message: data?.message || 'Daily job alerts are active for your verified account.',
+        });
+        showToast('Job alerts saved and active', 'success');
+      } else {
+        setAlertResult({
+          ok: true,
+          message:
+            data?.message ||
+            'Check your inbox to confirm. No changes or daily digests happen until you click the confirmation button.',
+        });
+        showToast('Confirmation email sent — verify your inbox', 'success');
+      }
     } catch {
       setAlertResult({ ok: false, message: 'Network error. Please try again.' });
     } finally {
       setAlertSubmitting(false);
+    }
+  };
+
+  const handleUnsubscribeAlerts = async () => {
+    if (!user || !user.emailVerified) return;
+    setAlertUnsubscribing(true);
+    setAlertResult(null);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/internships/alerts', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAlertResult({ ok: false, message: data?.error || 'Could not unsubscribe right now.' });
+        return;
+      }
+      setAlertHasActiveSub(false);
+      setAlertUnsubUrl(null);
+      setAlertConsent(false);
+      setAlertResult({ ok: true, message: 'Job alerts have been turned off for your account.' });
+      showToast('Unsubscribed from job alerts', 'info');
+    } catch {
+      setAlertResult({ ok: false, message: 'Network error. Please try again.' });
+    } finally {
+      setAlertUnsubscribing(false);
+    }
+  };
+
+  const handleResendAccountVerification = async () => {
+    setAlertResendingVerify(true);
+    try {
+      await sendVerificationEmail(buildCalendarUrl(true));
+      setAlertResult({
+        ok: true,
+        message: 'Verification email sent. Open the link in your inbox, then click Refresh status below.',
+      });
+    } catch {
+      setAlertResult({ ok: false, message: 'Could not send verification email right now.' });
+    } finally {
+      setAlertResendingVerify(false);
+    }
+  };
+
+  const handleRefreshAccountVerification = async () => {
+    const refreshed = await refreshUser();
+    if (refreshed?.emailVerified) {
+      setAlertResult({ ok: true, message: 'Email verified! Loading your saved preferences...' });
+      await loadSignedInAlertPrefs();
+    } else {
+      setAlertResult({ ok: false, message: 'Email is not verified yet. Please click the link in your inbox.' });
     }
   };
 
@@ -1055,6 +1272,7 @@ export default function CalendarClient({
       if (e.key === 'Escape') {
         setSelectedDay(null);
         setMobileDrawerOpen(false);
+        setFiltersDrawerOpen(false);
         setReportingItem(null);
         setAlertsModalOpen(false);
         return;
@@ -1360,6 +1578,32 @@ export default function CalendarClient({
     );
   };
 
+  const activeFiltersCount = useMemo(() => {
+    let count = 0;
+    if (kindFilter !== 'All') count++;
+    if (batchFilter !== 'All') count++;
+    if (expFilter !== 'All') count++;
+    if (categoryFilter !== 'All') count++;
+    if (workModeFilter !== 'All') count++;
+    if (employmentTypeFilter !== 'All') count++;
+    if (windowFilter !== 'All') count++;
+    if (locationFilter !== 'All') count++;
+    if (sourceFilter !== 'All') count++;
+    if (hasEligibilityProfile) count++;
+    return count;
+  }, [
+    kindFilter,
+    batchFilter,
+    expFilter,
+    categoryFilter,
+    workModeFilter,
+    employmentTypeFilter,
+    windowFilter,
+    locationFilter,
+    sourceFilter,
+    hasEligibilityProfile,
+  ]);
+
   return (
     <div className={styles.page}>
       {/* Editorial Top Header */}
@@ -1445,13 +1689,12 @@ export default function CalendarClient({
             </button>
             <button
               type="button"
-              className={styles.actionBtn}
-              onClick={() => {
-                setAlertsModalOpen(true);
-                setAlertResult(null);
-              }}
+              className={`${styles.alertsBtn} ${!alertsAvailable ? styles.alertsBtnComingSoon : ''}`}
+              disabled={!alertsAvailable}
+              title={alertsAvailable ? 'Get daily matching job alerts by email' : 'Email alerts are coming soon'}
+              onClick={openAlertsFlow}
             >
-              <Bell size={13} /> Alerts
+              <Bell size={13} /> {alertsAvailable ? 'Alerts' : 'Alerts coming soon'}
             </button>
             <button type="button" className={styles.actionBtn} onClick={handleShareView}>
               <Share2 size={13} /> Share
@@ -1466,13 +1709,33 @@ export default function CalendarClient({
       {/* Main View */}
       {viewMode === 'board' ? (
         <section className={styles.workspace}>
-          {/* Left Rail: Filters */}
-          <aside className={styles.filtersRail}>
+          {filtersDrawerOpen && (
+            <div
+              className={styles.filtersBackdrop}
+              onClick={() => setFiltersDrawerOpen(false)}
+              aria-hidden="true"
+            />
+          )}
+          {/* Left Rail: Filters (inline on desktop, collapsible slide-over drawer on mobile) */}
+          <aside
+            className={`${styles.filtersRail} ${filtersDrawerOpen ? styles.filtersRailOpen : ''}`}
+            aria-label="Job filters"
+          >
             <div className={styles.paneHeader}>
-              <span>Filters</span>
-              <button type="button" className={styles.clearBtn} onClick={clearAllFilters}>
-                Reset
-              </button>
+              <span>Filters{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}</span>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                <button type="button" className={styles.clearBtn} onClick={clearAllFilters}>
+                  Reset
+                </button>
+                <button
+                  type="button"
+                  className={styles.filtersCloseBtn}
+                  onClick={() => setFiltersDrawerOpen(false)}
+                  aria-label="Close filters"
+                >
+                  <X size={16} />
+                </button>
+              </div>
             </div>
 
             <div className={styles.filterBody}>
@@ -1709,6 +1972,16 @@ export default function CalendarClient({
                 />
               </div>
             </div>
+
+            <div className={styles.filtersMobileFooter}>
+              <button
+                type="button"
+                className={styles.applyCta}
+                onClick={() => setFiltersDrawerOpen(false)}
+              >
+                Show {filteredItems.length.toLocaleString()} {filteredItems.length === 1 ? 'Role' : 'Roles'}
+              </button>
+            </div>
           </aside>
 
           {/* Center Column: Role Feed */}
@@ -1762,6 +2035,19 @@ export default function CalendarClient({
             </div>
 
             <div className={styles.searchBarRow}>
+              <button
+                type="button"
+                className={styles.mobileFiltersBtn}
+                onClick={() => setFiltersDrawerOpen(true)}
+                aria-expanded={filtersDrawerOpen}
+                aria-label="Open filters"
+              >
+                <SlidersHorizontal size={15} />
+                <span>Filters</span>
+                {activeFiltersCount > 0 && (
+                  <span className={styles.mobileFiltersBadge}>{activeFiltersCount}</span>
+                )}
+              </button>
               <div className={styles.searchWrap}>
                 <Search size={14} className={styles.searchIcon} />
                 <input
@@ -1926,8 +2212,8 @@ export default function CalendarClient({
                             )}
                             <span
                               className={`${styles.tag} ${(item.linkKind || classifyApplyLink(item.applyUrl, item.source, item.company)) === 'Employer site'
-                                  ? styles.tagDirect
-                                  : styles.tagNeutralFlag
+                                ? styles.tagDirect
+                                : styles.tagNeutralFlag
                                 }`}
                             >
                               {item.linkKind || classifyApplyLink(item.applyUrl, item.source, item.company)}
@@ -2432,8 +2718,8 @@ export default function CalendarClient({
         </div>
       )}
 
-      {/* Opt-in Job Alerts Modal */}
-      {alertsModalOpen && (
+      {/* Opt-in Job Alerts Modal (signed-in users only; never opens on a normal visit) */}
+      {alertsModalOpen && user && alertsAvailable && (
         <div
           className={styles.modalBackdrop}
           role="dialog"
@@ -2441,12 +2727,12 @@ export default function CalendarClient({
           aria-label="Job Calendar Email Alerts"
           onClick={() => setAlertsModalOpen(false)}
         >
-          <div className={styles.modalPanel} onClick={(e) => e.stopPropagation()}>
+          <div className={`${styles.modalPanel} ${styles.alertsModalPanel}`} onClick={(e) => e.stopPropagation()}>
             <div className={styles.modalHeader}>
               <div>
-                <h2 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Opt-in Job Alerts</h2>
+                <h2 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Daily Job Alerts</h2>
                 <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-                  Pre-filled from your current filters · one-click unsubscribe anytime
+                  Zero emails on days with no matches · unsubscribe anytime
                 </p>
               </div>
               <button
@@ -2458,26 +2744,121 @@ export default function CalendarClient({
                 <X size={15} />
               </button>
             </div>
-            <form className={styles.modalBody} onSubmit={handleSubmitAlerts}>
-              <div className={styles.neutralNotice} style={{ marginBottom: 0 }}>
-                <strong>Alert filter:</strong> {isIndiaMode ? 'India & remote open to India' : 'Global'} ·{' '}
-                {expFilter === 'entry' ? 'Interns & 0–1 yr' : expFilter}
-                {eligBatch || batchFilter !== 'All' ? ` · Batch ${eligBatch || batchFilter}` : ''}
-                {eligCity || locationFilter !== 'All' ? ` · ${eligCity || locationFilter}` : ''}
-                {workModeFilter !== 'All' ? ` · ${workModeFilter}` : ''}
-              </div>
-
+            <form className={styles.alertsModalForm} onSubmit={handleSubmitAlerts}>
+              <div className={`${styles.modalBody} ${styles.alertsModalBody}`}>
               <label className={styles.filterGroup} style={{ gap: '6px' }}>
-                <span className={styles.filterLabel}>Email address</span>
+                <span className={styles.filterLabel} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <span>Account email (read-only)</span>
+                  <span
+                    style={{
+                      fontSize: '10px',
+                      fontWeight: 600,
+                      padding: '2px 7px',
+                      borderRadius: '999px',
+                      border: user.emailVerified ? '1px solid rgba(132, 204, 22, 0.45)' : '1px solid rgba(251, 191, 36, 0.45)',
+                      color: user.emailVerified ? '#84cc16' : '#fbbf24',
+                    }}
+                  >
+                    {user.emailVerified ? 'Verified' : 'Unverified'}
+                  </span>
+                </span>
                 <input
                   type="email"
-                  required
-                  value={alertEmail}
-                  onChange={(e) => setAlertEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className={styles.reportSelect}
+                  value={user.email || ''}
+                  readOnly
+                  aria-readonly="true"
+                  className={styles.alertsFieldInput}
+                  style={{ opacity: 0.8, cursor: 'not-allowed' }}
                 />
               </label>
+
+              {!user.emailVerified && (
+                <div className={styles.neutralNotice} style={{ marginBottom: 0 }}>
+                  Your account email is not verified yet. Submitting will send a confirmation link to your inbox before activating alerts (we never change or reveal existing settings until confirmed).
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
+                    <button
+                      type="button"
+                      className={styles.actionBtn}
+                      onClick={handleResendAccountVerification}
+                      disabled={alertResendingVerify}
+                    >
+                      {alertResendingVerify ? 'Sending...' : 'Send verification email'}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.actionBtn}
+                      onClick={handleRefreshAccountVerification}
+                    >
+                      Refresh status
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {alertLoadingPrefs && (
+                <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0 }}>Loading saved preferences...</p>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
+                <div className={styles.filterGroup} style={{ gap: '6px' }}>
+                  <span className={styles.filterLabel}>Region</span>
+                  <FilterDropdown
+                    value={alertRegion}
+                    onChange={(v) => setAlertRegion(v === 'Global' ? 'Global' : 'India')}
+                    ariaLabel="Alert region"
+                    variant="field"
+                    options={[
+                      { value: 'India', label: 'India & remote open to India' },
+                      { value: 'Global', label: 'Global' },
+                    ]}
+                  />
+                </div>
+
+                <div className={styles.filterGroup} style={{ gap: '6px' }}>
+                  <span className={styles.filterLabel}>Level</span>
+                  <FilterDropdown
+                    value={alertLevel}
+                    onChange={setAlertLevel}
+                    ariaLabel="Alert experience level"
+                    variant="field"
+                    options={[
+                      { value: 'Interns & 0–1 yr', label: 'Interns & 0–1 yr' },
+                      { value: '1–3 yrs', label: '1–3 yrs' },
+                      { value: '3+ yrs', label: '3+ yrs' },
+                      { value: 'All', label: 'All levels' },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
+                <label className={styles.filterGroup} style={{ gap: '6px' }}>
+                  <span className={styles.filterLabel}>Batch</span>
+                  <input
+                    type="text"
+                    value={alertBatch}
+                    onChange={(e) => setAlertBatch(e.target.value)}
+                    placeholder="e.g. 2027"
+                    className={styles.alertsFieldInput}
+                  />
+                </label>
+
+                <div className={styles.filterGroup} style={{ gap: '6px' }}>
+                  <span className={styles.filterLabel}>Work mode</span>
+                  <FilterDropdown
+                    value={alertWorkMode}
+                    onChange={setAlertWorkMode}
+                    ariaLabel="Alert work mode"
+                    variant="field"
+                    options={[
+                      { value: 'All', label: 'Any' },
+                      { value: 'Remote', label: 'Remote' },
+                      { value: 'Hybrid', label: 'Hybrid' },
+                      { value: 'On-site', label: 'On-site' },
+                    ]}
+                  />
+                </div>
+              </div>
 
               <label className={styles.eligCheckRow}>
                 <input
@@ -2487,11 +2868,11 @@ export default function CalendarClient({
                   required
                 />
                 <span>
-                  I opt in to Job Calendar email alerts and agree to the{' '}
+                  I opt in to Daily Job Digest emails and agree to the{' '}
                   <Link href="/privacy" style={{ textDecoration: 'underline', color: 'var(--text-primary)' }}>
                     Privacy Policy
                   </Link>
-                  . Every email includes a one-click unsubscribe link.
+                  . Every email includes preferences and one-click unsubscribe.
                 </span>
               </label>
 
@@ -2505,35 +2886,55 @@ export default function CalendarClient({
                   }}
                 >
                   <div>{alertResult.message}</div>
-                  {alertResult.unsubscribePath && (
-                    <div style={{ marginTop: '6px' }}>
-                      <a
-                        href={alertResult.unsubscribePath}
-                        style={{ color: 'var(--text-primary)', textDecoration: 'underline', fontSize: '11.5px' }}
-                      >
-                        Test one-click unsubscribe link
-                      </a>
-                    </div>
-                  )}
                 </div>
               )}
+              </div>
 
-              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '4px' }}>
-                <button
-                  type="button"
-                  className={styles.actionBtn}
-                  onClick={() => setAlertsModalOpen(false)}
-                >
-                  Close
-                </button>
-                <button
-                  type="submit"
-                  className={styles.applyCta}
-                  style={{ width: 'auto', padding: '8px 16px' }}
-                  disabled={alertSubmitting}
-                >
-                  {alertSubmitting ? 'Saving...' : 'Subscribe'}
-                </button>
+              <div className={styles.alertsModalFooter}>
+                <div className={styles.alertsFooterLeft}>
+                  {user.emailVerified && alertHasActiveSub && (
+                    <button
+                      type="button"
+                      className={styles.actionBtn}
+                      onClick={handleUnsubscribeAlerts}
+                      disabled={alertUnsubscribing}
+                      style={{ color: '#f87171', borderColor: 'rgba(248, 113, 113, 0.35)' }}
+                    >
+                      {alertUnsubscribing ? 'Unsubscribing...' : 'Unsubscribe'}
+                    </button>
+                  )}
+                  {user.emailVerified && alertHasActiveSub && alertUnsubUrl && (
+                    <a
+                      href={alertUnsubUrl}
+                      style={{ marginLeft: '6px', fontSize: '11.5px', color: 'var(--text-muted)', textDecoration: 'underline' }}
+                    >
+                      Direct link
+                    </a>
+                  )}
+                </div>
+                <div className={styles.alertsFooterRight}>
+                  <button
+                    type="button"
+                    className={styles.actionBtn}
+                    onClick={() => setAlertsModalOpen(false)}
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="submit"
+                    className={styles.applyCta}
+                    style={{ width: 'auto', padding: '0 16px' }}
+                    disabled={alertSubmitting}
+                  >
+                    {alertSubmitting
+                      ? 'Saving...'
+                      : user.emailVerified && alertHasActiveSub
+                        ? 'Update alerts'
+                        : user.emailVerified
+                          ? 'Activate alerts'
+                          : 'Send confirmation email'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>

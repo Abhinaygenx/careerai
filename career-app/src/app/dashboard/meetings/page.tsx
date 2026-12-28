@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { buildAuthUrl } from '@/lib/safeRedirect.mjs';
 import { addMonths, subMonths, format, startOfMonth, endOfMonth, isToday, addDays, startOfWeek } from 'date-fns';
 
 import CalendarGrid from '@/components/meetings/CalendarGrid';
@@ -51,7 +52,8 @@ export default function MeetingsDashboardPage() {
   // Auth Protection Check
   useEffect(() => {
     if (!loading && !user) {
-      router.push('/login');
+      const current = typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/dashboard/meetings';
+      router.push(buildAuthUrl('login', current));
     }
   }, [user, loading, router]);
 

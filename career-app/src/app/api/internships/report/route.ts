@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
         });
         delivery = 'email';
       } catch (err) {
-        console.warn('Report email via Resend failed, falling back to log:', err);
+        console.warn('[job-calendar-report] resend failed:', (err as Error)?.name || 'Error');
       }
     } else if (process.env.EMAIL_USER && process.env.EMAIL_PASS && recipient) {
       try {
@@ -124,7 +124,7 @@ export async function POST(request: NextRequest) {
         });
         delivery = 'email';
       } catch (err) {
-        console.warn('Report email via SMTP failed, falling back to log:', err);
+        console.warn('[job-calendar-report] smtp failed:', (err as Error)?.name || 'Error');
       }
     }
 

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import AuthLink from '@/components/auth/AuthLink';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import styles from './page.module.css';
@@ -181,12 +182,22 @@ export default function PricingPage() {
                                     ))}
                                 </ul>
 
-                                <Link
-                                    href={plan.id === 'enterprise' ? '/contact' : '/signup'}
-                                    className={`${styles.ctaBtn} ${plan.popular ? styles.ctaPopular : ''}`}
-                                >
-                                    {plan.cta}
-                                </Link>
+                                {plan.id === 'enterprise' ? (
+                                    <Link
+                                        href="/contact"
+                                        className={`${styles.ctaBtn} ${plan.popular ? styles.ctaPopular : ''}`}
+                                    >
+                                        {plan.cta}
+                                    </Link>
+                                ) : (
+                                    <AuthLink
+                                        mode="signup"
+                                        extraParams={plan.id === 'pro' ? { plan: 'pro' } : undefined}
+                                        className={`${styles.ctaBtn} ${plan.popular ? styles.ctaPopular : ''}`}
+                                    >
+                                        {plan.cta}
+                                    </AuthLink>
+                                )}
                             </div>
                         ))}
                     </div>

@@ -18,6 +18,7 @@ interface FilterDropdownProps {
   ariaLabel: string;
   searchable?: boolean;
   searchPlaceholder?: string;
+  variant?: 'compact' | 'field';
 }
 
 export default function FilterDropdown({
@@ -28,6 +29,7 @@ export default function FilterDropdown({
   ariaLabel,
   searchable = false,
   searchPlaceholder = 'Filter options...',
+  variant = 'compact',
 }: FilterDropdownProps) {
   const [open, setOpen] = useState(false);
   const [openUp, setOpenUp] = useState(false);
@@ -77,7 +79,7 @@ export default function FilterDropdown({
     <div ref={wrapRef} className={styles.dropdownWrap}>
       <button
         type="button"
-        className={`${styles.dropdownTrigger} ${open ? styles.dropdownTriggerOpen : ''}`}
+        className={`${styles.dropdownTrigger} ${variant === 'field' ? styles.dropdownTriggerField : ''} ${open ? styles.dropdownTriggerOpen : ''}`}
         onClick={handleToggle}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -94,7 +96,7 @@ export default function FilterDropdown({
 
       {open && (
         <div
-          className={`${styles.dropdownMenu} ${openUp ? styles.dropdownMenuUp : ''}`}
+          className={`${styles.dropdownMenu} ${variant === 'field' ? styles.dropdownMenuField : ''} ${openUp ? styles.dropdownMenuUp : ''}`}
           role="listbox"
           aria-label={ariaLabel}
         >

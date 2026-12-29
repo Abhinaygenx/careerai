@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-28T10:57:42.964Z",
+  "updatedAt": "2026-12-29T10:32:52.863Z",
   "closedIds": [
     "ab-posthog-2081045946",
     "gh-razorpaysoftwareprivatelimited-2126334521",
@@ -14,6 +14,12 @@
     "gh-newrelic-432966106",
     "gh-mongodb-362102591",
     "sa-ng-1318768080",
-    "sa-ng-605246576"
+    "sa-ng-605246576",
+    "gh-zscaler-1288451948",
+    "gh-razorpaysoftwareprivatelimited-194487107",
+    "gh-mongodb-360258192",
+    "gh-mongodb-360258189",
+    "gh-mongodb-388882816",
+    "sa-ng-1713406609"
   ]
 }

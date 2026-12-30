@@ -1,27 +1,25 @@
 {
-  "syncedAt": "2026-12-30T03:56:01.656Z",
-  "totalIndia": 1369,
+  "syncedAt": "2026-12-30T13:16:51.797Z",
+  "totalIndia": 1377,
   "totalGlobal": 4000,
-  "directAtsIndia": 1127,
+  "directAtsIndia": 1136,
   "directAtsGlobal": 4000,
   "companyCount": 76,
   "sourcesIndia": {
-    "SmartRecruiters": 354,
-    "Greenhouse": 487,
-    "Lever": 263,
+    "Greenhouse": 499,
+    "SmartRecruiters": 353,
+    "Lever": 261,
     "Ashby": 23,
-    "Himalayas": 2,
-    "Arbeitnow": 2,
     "RemoteOK": 3,
     "Remotive": 6,
     "SimplifyJobs": 2,
     "SpeedyApply": 230
   },
   "sourcesGlobal": {
-    "SmartRecruiters": 369,
-    "Greenhouse": 2827,
-    "Ashby": 698,
-    "Lever": 106
+    "SmartRecruiters": 353,
+    "Greenhouse": 2837,
+    "Ashby": 702,
+    "Lever": 108
   },
   "failedSources": [],
   "preservedFromLastRun": {
@@ -29,18 +27,13 @@
     "global": 0
   },
   "smartRecruitersDetail": {
-    "attempted": 154,
+    "attempted": 152,
     "enrichedExperience": 76
   },
   "paytmFallback": {
     "used": false
   },
-  "repostedCount": 54,
-  "durationMs": 23252,
-  "schemaVersion": 2,
-  "deadLinksCheckedAt": "2026-12-30T10:24:49.988Z",
-  "deadLinksCheckedCount": 1500,
-  "deadLinksRemoved": 3,
-  "deadLinksVerifiedLive": 1413,
-  "deadLinksInconclusive": 8
+  "repostedCount": 58,
+  "durationMs": 28263,
+  "schemaVersion": 2
 }

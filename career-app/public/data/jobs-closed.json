@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-29T10:32:52.863Z",
+  "updatedAt": "2026-12-30T10:24:49.988Z",
   "closedIds": [
     "ab-posthog-2081045946",
     "gh-razorpaysoftwareprivatelimited-2126334521",
@@ -20,6 +20,9 @@
     "gh-mongodb-360258192",
     "gh-mongodb-360258189",
     "gh-mongodb-388882816",
-    "sa-ng-1713406609"
+    "sa-ng-1713406609",
+    "gh-razorpaysoftwareprivatelimited-388383371",
+    "gh-razorpaysoftwareprivatelimited-417928999",
+    "lv-paytm-440229862"
   ]
 }

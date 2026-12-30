@@ -1,6 +1,6 @@
 {
   "syncedAt": "2026-12-30T03:56:01.656Z",
-  "totalIndia": 1372,
+  "totalIndia": 1369,
   "totalGlobal": 4000,
   "directAtsIndia": 1127,
   "directAtsGlobal": 4000,
@@ -37,5 +37,10 @@
   },
   "repostedCount": 54,
   "durationMs": 23252,
-  "schemaVersion": 2
+  "schemaVersion": 2,
+  "deadLinksCheckedAt": "2026-12-30T10:24:49.988Z",
+  "deadLinksCheckedCount": 1500,
+  "deadLinksRemoved": 3,
+  "deadLinksVerifiedLive": 1413,
+  "deadLinksInconclusive": 8
 }

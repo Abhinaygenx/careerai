@@ -1,7 +1,7 @@
 {
   "syncedAt": "2026-12-31T04:02:18.727Z",
-  "totalIndia": 1373,
-  "totalGlobal": 4000,
+  "totalIndia": 1368,
+  "totalGlobal": 3999,
   "directAtsIndia": 1125,
   "directAtsGlobal": 4000,
   "companyCount": 76,
@@ -37,5 +37,10 @@
   },
   "repostedCount": 59,
   "durationMs": 26514,
-  "schemaVersion": 2
+  "schemaVersion": 2,
+  "deadLinksCheckedAt": "2026-12-31T10:20:52.259Z",
+  "deadLinksCheckedCount": 1500,
+  "deadLinksRemoved": 5,
+  "deadLinksVerifiedLive": 1424,
+  "deadLinksInconclusive": 6
 }

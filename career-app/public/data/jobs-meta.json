@@ -35,5 +35,10 @@
   },
   "repostedCount": 54,
   "durationMs": 21257,
-  "schemaVersion": 2
+  "schemaVersion": 2,
+  "deadLinksCheckedAt": "2027-01-01T10:47:24.975Z",
+  "deadLinksCheckedCount": 1500,
+  "deadLinksRemoved": 0,
+  "deadLinksVerifiedLive": 1428,
+  "deadLinksInconclusive": 6
 }

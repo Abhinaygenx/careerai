@@ -1,6 +1,6 @@
 {
-  "syncedAt": "2027-01-01T22:57:52.820Z",
-  "totalIndia": 1364,
+  "syncedAt": "2027-01-02T03:52:21.501Z",
+  "totalIndia": 1368,
   "totalGlobal": 4000,
   "directAtsIndia": 1121,
   "directAtsGlobal": 4000,
@@ -10,7 +10,8 @@
     "Lever": 263,
     "Greenhouse": 482,
     "Ashby": 24,
-    "Himalayas": 1,
+    "Himalayas": 3,
+    "Jobicy": 2,
     "RemoteOK": 1,
     "Remotive": 5,
     "SimplifyJobs": 2,
@@ -35,6 +36,6 @@
     "used": false
   },
   "repostedCount": 59,
-  "durationMs": 19776,
+  "durationMs": 21933,
   "schemaVersion": 2
 }

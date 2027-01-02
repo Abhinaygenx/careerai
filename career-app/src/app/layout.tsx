@@ -44,7 +44,6 @@ export const metadata: Metadata = {
     "ATS score",
     "ATS resume checker India",
     "AI job search suite",
-    "AI resume builder",
     "mock interview AI",
     "careerstart",
     "career start",

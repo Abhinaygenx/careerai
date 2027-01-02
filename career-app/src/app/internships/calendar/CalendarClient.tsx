@@ -1701,11 +1701,11 @@ export default function CalendarClient({
             <span>Synced {formatSyncedTime(syncedAt)}</span>
           </div>
           <h1 className={styles.heroTitle}>
-            Jobs &amp; Internships, <span className={styles.heroTitleAccent}>updated live.</span>
+            Job Calendar 2027 for Internships and Fresher Jobs
           </h1>
           <p className={styles.heroSubtitle}>
-            Deduplicated openings synced automatically from <strong>{companyCount} employer ATS boards</strong>{' '}
-            (Greenhouse, Lever, Ashby &amp; SmartRecruiters) plus live remote &amp; new-grad feeds. Clean official links only.
+            Openings synced from <strong>{companyCount} employer ATS boards</strong>{' '}
+            (Greenhouse, Lever, Ashby &amp; SmartRecruiters) plus remote &amp; new-grad feeds. Apply through the linked employer or source site.
           </p>
         </div>
 

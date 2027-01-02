@@ -313,6 +313,91 @@ export function isIndiaLocation(loc) {
 }
 
 /**
+ * Returns true only when every listed location entry resolves to India
+ * (no non-India cities/countries mixed in).
+ */
+export function isIndiaOnlyLocation(loc) {
+  const entries = String(loc || '')
+    .split(/[;|\n/]+/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  return entries.length > 0 && entries.every((entry) => isSingleIndiaLocationEntry(entry));
+}
+
+/**
+ * Strips heavy/internal fields (such as raw source blobs and full skill arrays)
+ * so SSR initial payloads stay compact while preserving fields needed for crawlable
+ * role links and initial metadata.
+ */
+export function trimRoleForSsr(item) {
+  if (!item || typeof item !== 'object') return item;
+  return {
+    id: item.id,
+    title: item.title,
+    company: item.company,
+    type: item.type || 'Tech',
+    stipend: item.stipend || NOT_DISCLOSED,
+    duration: item.duration || NOT_DISCLOSED,
+    location: item.location || NOT_SPECIFIED,
+    applyUrl: item.applyUrl,
+    linkKind: item.linkKind,
+    opportunityType: item.opportunityType,
+    experienceLevel: item.experienceLevel,
+    workMode: item.workMode,
+    batches: Array.isArray(item.batches) ? item.batches : undefined,
+    source: item.source,
+    postedAt: item.postedAt ?? null,
+    lastVerifiedAt: item.lastVerifiedAt ?? null,
+    linkCheckedAt: item.linkCheckedAt ?? null,
+    deadline: item.deadline ?? null,
+  };
+}
+
+/**
+ * Selects up to `maxCount` non-senior India internship and fresher roles for SSR,
+ * strictly ranking India-only locations first, then multi-location roles containing
+ * India, then remote roles open to India. Applies newest-first + company spacing
+ * inside each tier and trims each object for minimal initial payload size.
+ */
+export function pickTopIndiaEntryRolesForSsr(items, maxCount = 30) {
+  if (!Array.isArray(items) || maxCount <= 0) return [];
+
+  const validEntryRoles = items.filter((item) => {
+    if (!item || typeof item !== 'object') return false;
+    if (!/^https?:\/\//i.test(String(item.applyUrl || ''))) return false;
+    if (hasSeniorTitle(item?.raw?.title || item?.title || '')) return false;
+
+    const kind = item?.opportunityType || 'Job';
+    const isEntry =
+      kind === 'Internship' ||
+      kind === 'New Grad' ||
+      item?.experienceLevel === 'Fresher / 0–1 yr';
+    if (!isEntry) return false;
+
+    const loc = item?.location || '';
+    return isIndiaLocation(loc) || isIndiaEligibleRemote(loc);
+  });
+
+  const indiaOnly = [];
+  const indiaMulti = [];
+  const remoteOpen = [];
+  for (const item of validEntryRoles) {
+    const loc = item?.location || '';
+    if (isIndiaOnlyLocation(loc)) indiaOnly.push(item);
+    else if (isIndiaLocation(loc)) indiaMulti.push(item);
+    else remoteOpen.push(item);
+  }
+
+  const ranked = [
+    ...rankAndSpreadRoles(indiaOnly),
+    ...rankAndSpreadRoles(indiaMulti),
+    ...rankAndSpreadRoles(remoteOpen),
+  ];
+
+  return ranked.slice(0, maxCount).map(trimRoleForSsr);
+}
+
+/**
  * Prioritizes Internships, New Grad, and Fresher (0–1 yr) roles before non-senior "Not specified"
  * and senior roles so SSR initial payloads always contain active student/fresher openings.
  */

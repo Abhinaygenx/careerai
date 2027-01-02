@@ -6,7 +6,7 @@ import AuthLink from '@/components/auth/AuthLink';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import {
-    BarChart3, FileText, Mail, Mic2, Zap,
+    BarChart3, Mic2,
     LayoutDashboard, User, LogOut,
     Moon, Sun, X, ArrowLeft,
     CalendarDays, Sparkles, GraduationCap, BookOpen
@@ -75,20 +75,6 @@ export default function Header() {
                                             <span className={styles.dropdownDesc}>Get your resume score in 60 seconds</span>
                                         </div>
                                     </Link>
-                                    <Link href="/resume-builder" className={styles.dropdownItem}>
-                                        <span className={styles.dropdownIcon}><FileText size={18} strokeWidth={1.75} /></span>
-                                        <div>
-                                            <span className={styles.dropdownTitle}>AI Resume Builder</span>
-                                            <span className={styles.dropdownDesc}>Create ATS-optimized resumes</span>
-                                        </div>
-                                    </Link>
-                                    <Link href="/cover-letter" className={styles.dropdownItem}>
-                                        <span className={styles.dropdownIcon}><Mail size={18} strokeWidth={1.75} /></span>
-                                        <div>
-                                            <span className={styles.dropdownTitle}>AI Cover Letters</span>
-                                            <span className={styles.dropdownDesc}>Generate personalized cover letters</span>
-                                        </div>
-                                    </Link>
                                     <Link href="/mock-interview" className={styles.dropdownItem}>
                                         <span className={styles.dropdownIcon}><Mic2 size={18} strokeWidth={1.75} /></span>
                                         <div>
@@ -101,13 +87,6 @@ export default function Header() {
                                         <div>
                                             <span className={styles.dropdownTitle}>AI Job Search Suite</span>
                                             <span className={styles.dropdownDesc}>Evaluate, tailor CV, rank &amp; track jobs</span>
-                                        </div>
-                                    </Link>
-                                    <Link href="/auto-apply" className={styles.dropdownItem}>
-                                        <span className={styles.dropdownIcon}><Zap size={18} strokeWidth={1.75} /></span>
-                                        <div>
-                                            <span className={styles.dropdownTitle}>AI Auto Apply</span>
-                                            <span className={styles.dropdownDesc}>Automate job applications</span>
                                         </div>
                                     </Link>
                                 </div>
@@ -217,20 +196,11 @@ export default function Header() {
                         <Link href="/ats-checker" className={styles.mobileNavLink} onClick={closeMobileMenu}>
                             <span><BarChart3 size={17} strokeWidth={1.75} /></span> ATS Score Checker
                         </Link>
-                        <Link href="/resume-builder" className={styles.mobileNavLink} onClick={closeMobileMenu}>
-                            <span><FileText size={17} strokeWidth={1.75} /></span> AI Resume Builder
-                        </Link>
-                        <Link href="/cover-letter" className={styles.mobileNavLink} onClick={closeMobileMenu}>
-                            <span><Mail size={17} strokeWidth={1.75} /></span> AI Cover Letters
-                        </Link>
                         <Link href="/mock-interview" className={styles.mobileNavLink} onClick={closeMobileMenu}>
                             <span><Mic2 size={17} strokeWidth={1.75} /></span> AI Mock Interviews
                         </Link>
                         <Link href="/job-search" className={styles.mobileNavLink} onClick={closeMobileMenu}>
                             <span><Sparkles size={17} strokeWidth={1.75} /></span> AI Job Search Suite
-                        </Link>
-                        <Link href="/auto-apply" className={styles.mobileNavLink} onClick={closeMobileMenu}>
-                            <span><Zap size={17} strokeWidth={1.75} /></span> AI Auto Apply
                         </Link>
                         <div className={styles.mobileDivider} />
                         <Link href="/internships/calendar" className={styles.mobileNavLink} onClick={closeMobileMenu}>

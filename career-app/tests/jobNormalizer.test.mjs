@@ -10,8 +10,11 @@ import {
   extractEmploymentType,
   extractExplicitDeadline,
   isIndiaLocation,
+  isIndiaOnlyLocation,
   isIndiaEligibleRemote,
+  pickTopIndiaEntryRolesForSsr,
   prioritizeRolesForSsr,
+  trimRoleForSsr,
   classifyApplyLink,
   extractSkills,
   matchesJobSearch,
@@ -466,4 +469,81 @@ test('Ranking: India before remote, newest first, company spacing never drops or
   assert.equal(ranked[1].id, 'g1');
   // Undated India role stays after dated India roles, still before remote
   assert.ok(ranked.findIndex((x) => x.id === 'u1') < ranked.findIndex((x) => x.id === 'r1'));
+});
+
+test('SSR India entry picker ranks India-only first, then multi-India, then remote, and trims heavy fields', () => {
+  assert.equal(isIndiaOnlyLocation('Bengaluru, India'), true);
+  assert.equal(isIndiaOnlyLocation('Mumbai / Delhi, India'), true);
+  assert.equal(isIndiaOnlyLocation('Bengaluru, India; London, UK'), false);
+  assert.equal(isIndiaOnlyLocation('Indiana, USA'), false);
+  assert.equal(isIndiaOnlyLocation('Remote'), false);
+
+  const sample = [
+    {
+      id: 'remote-1',
+      title: 'Software Intern (Remote)',
+      company: 'RemoteCo',
+      location: 'Remote',
+      applyUrl: 'https://example.com/remote-1',
+      opportunityType: 'Internship',
+      experienceLevel: 'Fresher / 0–1 yr',
+      postedAt: '2026-12-28T00:00:00.000Z',
+      skills: ['React', 'TypeScript'],
+      raw: { description: 'huge raw blob' },
+    },
+    {
+      id: 'multi-1',
+      title: 'New Grad Engineer',
+      company: 'MultiCo',
+      location: 'Bengaluru, India; San Francisco, USA',
+      applyUrl: 'https://example.com/multi-1',
+      opportunityType: 'New Grad',
+      experienceLevel: 'Fresher / 0–1 yr',
+      postedAt: '2026-12-20T00:00:00.000Z',
+      skills: ['Python'],
+      raw: { description: 'huge raw blob' },
+    },
+    {
+      id: 'india-1',
+      title: 'Product Management Intern',
+      company: 'IndiaCo',
+      location: 'Bengaluru, India',
+      applyUrl: 'https://example.com/india-1',
+      opportunityType: 'Internship',
+      experienceLevel: 'Fresher / 0–1 yr',
+      postedAt: '2026-12-01T00:00:00.000Z',
+      skills: ['SQL'],
+      raw: { description: 'huge raw blob' },
+    },
+    {
+      id: 'senior-1',
+      title: 'Senior Software Engineer',
+      company: 'IndiaCo',
+      location: 'Bengaluru, India',
+      applyUrl: 'https://example.com/senior-1',
+      opportunityType: 'Job',
+      experienceLevel: 'Senior',
+      postedAt: '2026-12-29T00:00:00.000Z',
+    },
+    {
+      id: 'bad-url',
+      title: 'Design Intern',
+      company: 'BadCo',
+      location: 'Pune, India',
+      applyUrl: 'javascript:alert(1)',
+      opportunityType: 'Internship',
+      experienceLevel: 'Fresher / 0–1 yr',
+    },
+  ];
+
+  const picked = pickTopIndiaEntryRolesForSsr(sample, 30);
+  assert.deepEqual(picked.map((r) => r.id), ['india-1', 'multi-1', 'remote-1']);
+  for (const r of picked) {
+    assert.equal('raw' in r, false, 'SSR role must not contain raw blob');
+    assert.equal('skills' in r, false, 'SSR role must not contain skills array');
+  }
+  const trimmed = trimRoleForSsr(sample[0]);
+  assert.equal('raw' in trimmed, false);
+  assert.equal('skills' in trimmed, false);
+  assert.equal(trimmed.applyUrl, 'https://example.com/remote-1');
 });

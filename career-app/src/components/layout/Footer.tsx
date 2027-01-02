@@ -8,9 +8,9 @@ export default function Footer() {
             {/* CTA Section */}
             <div className={styles.cta}>
                 <div className={styles.ctaContent}>
-                    <h2 className={styles.ctaTitle}>Ready to Land Your Dream Job?</h2>
+                    <h2 className={styles.ctaTitle}>Start with live roles or a free ATS check</h2>
                     <p className={styles.ctaSubtitle}>
-                        Join 50,000+ students who are getting hired faster with careerstart.in
+                        Find internships and fresher jobs in India and apply through the linked employer or source site.
                     </p>
                     <div className={styles.ctaActions}>
                         <AuthLink mode="signup" className={styles.ctaButton}>
@@ -33,7 +33,7 @@ export default function Footer() {
                                 <span className={styles.logoText}>careerstart<span className={styles.logoAi}>.in</span></span>
                             </Link>
                             <p className={styles.brandDesc}>
-                                India&apos;s #1 AI-powered hiring platform. Get hired faster with intelligent resume optimization and career tools.
+                                Internship and fresher job calendar and free browser-based ATS checker for Indian students and freshers.
                             </p>
                         </div>
 
@@ -45,10 +45,7 @@ export default function Footer() {
                                 <li><Link href="/resume-score-checker">Resume Score Checker</Link></li>
                                 <li><Link href="/free-ats-score">Free ATS Score Online</Link></li>
                                 <li><Link href="/job-search">AI Job Search Suite</Link></li>
-                                <li><Link href="/resume-builder">AI Resume Builder</Link></li>
-                                <li><Link href="/cover-letter">AI Cover Letters</Link></li>
                                 <li><Link href="/mock-interview">AI Mock Interviews</Link></li>
-                                <li><Link href="/auto-apply">AI Auto Apply</Link></li>
                             </ul>
                         </div>
 
